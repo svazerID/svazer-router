@@ -1,0 +1,17 @@
+# Secrets and local config must never enter the Docker build context:
+# the Dockerfile does COPY . . in the build stage.
+.env
+.env.*
+!.env.example
+*.env.local
+config*.yaml
+!config.example.yaml
+
+# Local state and build output
+.agent-proof/
+.git/
+bin/
+.skill-check.md
+coverage.out
+.local/
+*.log

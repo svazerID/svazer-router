@@ -1,0 +1,194 @@
+# Svazer Router
+
+A small OpenAI-compatible LLM router with combo chains, automatic fallback,
+rate-limit cooldowns, and API-key rotation. Point your client at one base URL
+and one key; the router walks a chain of providers/models until one answers.
+
+This is my first Go project. It is built with the standard library plus a
+single YAML dependency, and it is meant to stay small enough to read in an
+afternoon.
+
+## Why
+
+Free and cheap LLM providers rate-limit (HTTP 429), go down, or return errors
+hidden inside HTTP 200. A combo chain fixes that: when one route fails, the
+next one is tried automatically, the failed route cools down, and your client
+sees one clean answer.
+
+## Features
+
+- OpenAI-compatible `POST /v1/chat/completions` (streaming and
+  non-streaming, tools and vision pass through untouched) and `GET /v1/models`.
+- **Combos**: virtual models like `combo:utama` backed by an ordered chain of
+  `provider/model` routes. Strategies: `priority`, `round_robin`, `weighted`.
+- **Automatic fallback** on 429, 5xx, timeouts, connection errors, empty or
+  error-bearing HTTP 200 replies, and streams whose first data event is an
+  error, `[DONE]`, non-JSON, or missing choices. Upstream redirects are
+  never followed. A genuine bad request (400/422) is returned as-is instead
+  of being retried against every provider.
+- **Cooldowns** per route+key with exponential backoff and jitter, honoring
+  `Retry-After` (capped at 15 minutes). Rate-limited routes are skipped,
+  not queued behind.
+- **Key rotation**: multiple keys per provider; 401/403/402 disables a key
+  until its value changes; local RPM and concurrency caps keep you under
+  provider limits, and a full provider is skipped in favor of the next route.
+- **Capability filter**: declare `vision`/`tools`/`json` per model and
+  requests that need them only go to models that declare them.
+- **Hot reload**: edit the config or `.env` and it applies within seconds
+  (or via `POST /admin/reload` / `SIGHUP`). Fixing a key in `.env` plus a
+  reload is enough, no restart; variables from the real environment still
+  win over `.env`. A broken config never replaces a working one, and
+  cooldown/health state survives reloads for routes that still exist.
+- **Transparency**: responses carry `X-Router-Provider`, `X-Router-Model`,
+  and `X-Router-Attempts`. JSON logs record metadata and token usage, never
+  prompts or keys.
+- Separate client keys and admin key, constant-time comparison, request body
+  limits. The router refuses to start without client keys unless you
+  explicitly opt into `allow_no_auth`.
+
+## Quickstart
+
+Requires Go 1.23+ to build from source; no prebuilt binaries are published
+yet.
+
+```sh
+git clone https://github.com/svazerID/svazer-router.git
+cd svazer-router
+cp config.example.yaml config.yaml
+cp .env.example .env
+```
+
+Edit `.env` with your real keys and `config.yaml` with your providers'
+base URLs and model names. Keys are referenced as `${ENV_VAR}` in the config;
+the router fails fast if a referenced variable is missing.
+
+```sh
+make build
+./bin/svazer-router -config config.yaml -check   # validate only
+./bin/svazer-router -config config.yaml          # serve on 127.0.0.1:8787
+```
+
+Then call it like any OpenAI-compatible API:
+
+```sh
+curl http://127.0.0.1:8787/v1/chat/completions \
+  -H "Authorization: Bearer $ROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"combo:utama","messages":[{"role":"user","content":"hello"}]}'
+```
+
+Docker: the default `server.addr` binds loopback only (`127.0.0.1:8787`),
+which is unreachable through a published container port. For Docker, set
+the bind address explicitly in the config you mount:
+
+```yaml
+server:
+  addr: "0.0.0.0:8787"
+```
+
+```sh
+docker build -t svazer-router .
+docker run --rm -p 8787:8787 --env-file .env \
+  -v "$PWD/config.yaml:/config/config.yaml:ro" svazer-router
+```
+
+Binding `0.0.0.0` exposes the router on every interface the port is
+published on, so keep strong router/admin keys and put TLS in front before
+exposing it beyond your own machine. Outside Docker, the loopback default
+is the safer choice.
+
+## Configuration
+
+See [`config.example.yaml`](config.example.yaml) for a commented example.
+
+| Field | Meaning |
+|---|---|
+| `server.addr` | Listen address (default `127.0.0.1:8787`). Changing it needs a restart. |
+| `server.max_body_mb` | Max client request body size (default 10, max 1024). |
+| `auth.router_keys` | Keys clients use. Supports `${ENV_VAR}`. |
+| `auth.admin_key` | Key for `/admin/*`. Empty disables admin endpoints. Must differ from every router key. |
+| `auth.allow_no_auth` | Run without client keys. Trusted networks only. |
+| `providers[].name` | Short name, no slashes. Used in `provider/model` routes. |
+| `providers[].base_url` | OpenAI-compatible base URL, e.g. `https://host/v1`. |
+| `providers[].api_keys` | One or more keys, rotated automatically. Empty = no auth header (local servers). |
+| `providers[].models` | Model ids, or `{id, capabilities: [vision, tools, json]}`. |
+| `providers[].rpm` | Local requests/minute cap per key (0 = unlimited). |
+| `providers[].max_concurrent` | Local in-flight cap per key (0 = unlimited). |
+| `providers[].timeout_seconds` | Per-attempt timeout; for streams, time to first event (default 120). |
+| `providers[].stream_idle_timeout_seconds` | Max gap between stream chunks after the first event before a stalled stream is ended (default 120, max 3600). Resets on every chunk, so slow-but-progressing streams are never cut. |
+| `providers[].weight` | Default weight for the `weighted` strategy. |
+| `providers[].headers` | Extra headers sent upstream; values support `${ENV_VAR}`. |
+| `combos.<name>.strategy` | `priority` (default), `round_robin`, or `weighted`. |
+| `combos.<name>.chain` | Routes as `provider/model` strings, or `{route, priority, weight}` objects. Model ids may contain slashes. |
+
+Entries that share a `priority` are ordered by health (recent failures, then
+latency), so a flaky route sinks within its tier and recovers on its own.
+Two strategy details worth knowing:
+
+- `round_robin` rotates the starting point across **all** routes in the
+  chain, regardless of `priority` — a lower-priority route will sometimes
+  be tried first. That is the point (spreading rate-limit pressure), but do
+  not use it for a chain where order means "only as a last resort".
+- A `weight` of 0 means "inherit": the chain entry falls back to the
+  provider's weight, then to 1. Weight never disables a route; remove the
+  entry from the chain to disable it.
+
+## How fallback decides
+
+| Upstream result | Router behaviour |
+|---|---|
+| 429 | Cooldown per `Retry-After` (capped at 15m; or 60s doubling, cap 15m, with jitter); try next key/route. |
+| 401 / 403 / 402 | Key disabled until its value changes (fix it in `.env` and reload); try another key, then next route. A clear model-not-found message wins over this, so a good key is not disabled over a wrong model name. |
+| 404 / model-not-found | Route cools down for 1 hour; try next route. |
+| 3xx redirect | Never followed (custom headers must not leak to another host); treated as transient, try next route. |
+| 408 / 409 / 425 / 5xx / timeout / connection error | Cooldown 10s doubling, cap 5m; try next route. |
+| 200 with error envelope, broken JSON, or no choices | Treated as failure; try next route. |
+| Stream whose first data event is an error, `[DONE]`, non-JSON, or has no choices (including pings then EOF) | Treated as failure; try next route. |
+| 400 / 422 (other) | Returned to the client immediately; no fallback, and the route is not penalized. |
+| Everything failed | 429 with the smallest known wait from this chain (upstream `Retry-After`, local RPM window, or cooldown) if all failures were rate limits, otherwise 502 with a per-attempt summary. |
+
+One honest limitation: once a stream has started sending tokens to the
+client, fallback is impossible. The router buffers and checks the first SSE
+event before committing, which covers providers that fail immediately; a
+break mid-stream ends the stream and is logged. A provider that stalls
+mid-stream is cut after `stream_idle_timeout_seconds` without a chunk
+(default 120s), so it cannot hold the connection forever.
+
+## Endpoints
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /health` | none | Liveness, version, config load time. |
+| `GET /v1/models` | client key | Combos plus `provider/model` routes. |
+| `POST /v1/chat/completions` | client key | Chat completions with fallback. |
+| `GET /admin/status` | admin key | Per-route cooldowns, counters, latency, tokens. Key values are never shown. |
+| `POST /admin/reload` | admin key | Reload config now. |
+
+## Security notes
+
+- Keys live in environment variables or a gitignored `.env`; never commit
+  them. A `.dockerignore` keeps `.env`, local configs, and local state out
+  of the Docker build context. Provider error messages are sanitized (keys
+  redacted, length capped) before reaching clients or logs.
+- The router speaks plain HTTP. Put it behind TLS (reverse proxy or tunnel)
+  before exposing it beyond localhost.
+- Upstream requests honor `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`.
+
+## Roadmap
+
+- **Stage 2**: a small status dashboard and SQLite-backed usage statistics.
+- **Stage 3**: native Anthropic (`/v1/messages`) and Gemini format
+  translation, embeddings, and image/audio endpoints.
+
+OAuth/subscription-account proxying (logging in with a ChatGPT or Claude
+account) is intentionally out of scope; this router works with plain API
+keys you supply.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports:
+[SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © 2027 Alfi Syahrial

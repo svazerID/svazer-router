@@ -1,0 +1,21 @@
+# Local config and secrets — never commit these
+config.yaml
+config.local.yaml
+.env
+*.env.local
+
+# Build output
+bin/
+/svazer-router
+*.test
+coverage.out
+
+# Local tooling notes
+.skill-check.md
+.agent-proof/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+.local/

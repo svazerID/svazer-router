@@ -1,0 +1,51 @@
+# Svazer Router example config.
+# Copy to config.yaml, put real keys in .env (see .env.example), and adjust.
+# Keys are referenced as ${ENV_VAR}; the router refuses to start if a
+# referenced variable is missing, so secrets never live in this file.
+
+server:
+  addr: "127.0.0.1:8787"
+  max_body_mb: 10
+
+auth:
+  # Keys your clients use to talk to this router.
+  router_keys: ["${ROUTER_API_KEY}"]
+  # Separate key for /admin/status and /admin/reload. Leave empty to
+  # disable the admin endpoints entirely.
+  admin_key: "${ROUTER_ADMIN_KEY}"
+  # allow_no_auth: true   # only for a trusted local network; not recommended
+
+providers:
+  - name: provider-a
+    base_url: "https://provider-a.example/v1"
+    api_keys: ["${PROVIDER_A_API_KEY}"]
+    models:
+      - model-x
+      - id: model-vision
+        capabilities: [vision, tools, json]
+    rpm: 20            # local requests/minute cap per key (0 = unlimited)
+    max_concurrent: 2  # local in-flight cap per key (0 = unlimited)
+    timeout_seconds: 120
+    # Max gap between stream chunks after the first event before the router
+    # ends a stalled stream (default 120; a slow but progressing stream is
+    # never cut).
+    stream_idle_timeout_seconds: 120
+
+  - name: provider-b
+    base_url: "https://provider-b.example/v1"
+    # Multiple keys rotate automatically; a key that returns 401/403/402 is
+    # disabled until its value changes (fix it in .env, then reload).
+    api_keys: ["${PROVIDER_B_API_KEY_1}", "${PROVIDER_B_API_KEY_2}"]
+    models:
+      - model-z
+    rpm: 60
+
+combos:
+  # Clients call model "combo:utama" and the router walks this chain until
+  # one route answers. Strategies: priority | round_robin | weighted.
+  "combo:utama":
+    strategy: priority
+    chain:
+      - provider-a/model-x
+      - provider-b/model-z
+      - provider-a/model-vision
