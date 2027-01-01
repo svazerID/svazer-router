@@ -84,6 +84,8 @@ func main() {
 		}
 	}()
 
+	r.StartProbes(ctx)
+
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("svazer-router listening",

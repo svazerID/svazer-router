@@ -289,6 +289,16 @@ dashboard — set `auth.router_keys` in the config to replace it.
 Do not expose the dashboard beyond localhost without TLS in front of it
 (reverse proxy or tunnel), exactly like the admin endpoints themselves.
 
+## Health probes
+
+`server.health_probe_seconds: 300` enables scheduled probes of every
+provider's `/models` endpoint. A failing probe cools the provider's
+routes briefly, shows in the dashboard, and can fire the alert webhook —
+so sickness is visible before a real request discovers it. Off by
+default. Quota/free-tier/sign-up error walls are classified
+`quota_exhausted` with a 15-minute cooldown and fallback, whatever HTTP
+status they arrive with.
+
 ## Per-key daily budgets
 
 Dashboard-created API keys can carry a daily token budget (set at creation

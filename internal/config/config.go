@@ -73,6 +73,8 @@ type Alerts struct {
 type Server struct {
 	Addr      string `yaml:"addr"`
 	MaxBodyMB int    `yaml:"max_body_mb"`
+	// HealthProbeSeconds >0 enables scheduled provider probes.
+	HealthProbeSeconds int `yaml:"health_probe_seconds"`
 }
 
 // Auth holds the router's own credentials. RouterKeys authenticate API

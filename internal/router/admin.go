@@ -168,7 +168,7 @@ func (r *Router) providerView(p config.Provider) map[string]any {
 		"models": models, "rpm": p.RPM, "max_concurrent": p.MaxConcurrent,
 		"timeout_seconds": p.TimeoutSeconds, "weight": p.Weight,
 		"key_count": keyCount, "keys_masked": masked,
-		"health": health, "routes_ready": ready, "routes_total": total,
+		"health": health, "routes_ready": ready, "routes_total": total, "probe": r.probeStatus(p.Name),
 	}
 }
 

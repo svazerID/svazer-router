@@ -34,6 +34,7 @@ type Router struct {
 	states     *stateStore
 	reqLog     *requestLog
 	alerts     *alertState
+	probes     *probeStore
 	usage      *usageStore
 	client     *http.Client
 	logger     *slog.Logger
@@ -75,6 +76,7 @@ func New(cfg *config.Config, configPath, version string, logger *slog.Logger) *R
 		states:     newStateStore(),
 		reqLog:     newRequestLog(requestLogCapacity),
 		alerts:     newAlertState(),
+		probes:     &probeStore{m: map[string]probeResult{}},
 		usage:      newUsageStore(configPath),
 		// No total client timeout: streaming responses may legitimately run
 		// for minutes. Per-attempt timeouts are enforced with contexts.
