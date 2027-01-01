@@ -1684,7 +1684,6 @@ function openComboModal(existing) {
   else addRow(null);
   addBtn.addEventListener("click", () => addRow(null));
 
-  if (!isEdit) form.append(field("Preset", presetDD.root, "Pick a provider, paste your key, then Test & import models.", true));
   form.append(
     field("Name", name, isEdit ? "Rename freely — clients must use the new name after saving." : "Virtual model name clients request, e.g. combo:utama."),
     field("Strategy", strategy.root, "Priority = order; round_robin rotates the start; weighted picks by weight."),
@@ -1916,7 +1915,7 @@ function renderAlerts() {
   wrap.dataset.rendered = "1";
   const a = adminData.alerts || {};
   const form = el("div", "form-grid");
-  const url = textInput(a.webhook_url || "", "https://discord.com/api/webhooks/…");
+  const url = textInput("", a.webhook_url_set ? "saved — leave empty to keep" : "https://discord.com/api/webhooks/…");
   const formatDD = makeDropdown({ options: ["generic", "discord", "telegram"], value: a.format || "generic" });
   const chatID = textInput(a.telegram_chat_id || "", "telegram chat id");
   const minFails = numberInput(a.min_consecutive_failures || 3);
@@ -1926,7 +1925,7 @@ function renderAlerts() {
   save.addEventListener("click", async () => {
     save.disabled = true;
     const { status, error: msg } = await apiCall("/admin/alerts", "PUT", {
-      webhook_url: url.value.trim(), format: formatDD.value,
+      webhook_url: url.value.trim(), keep_webhook_url: !url.value.trim() && !!a.webhook_url_set, format: formatDD.value,
       telegram_chat_id: chatID.value.trim(),
       min_consecutive_failures: Number(minFails.value) || 3,
       cooldown_minutes: Number(cooldown.value) || 60 });

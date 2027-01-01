@@ -100,6 +100,13 @@ func (r *Router) probeProvider(ctx context.Context, provider *config.Provider) {
 	r.probes.m[provider.Name] = result
 	r.probes.mu.Unlock()
 	if result.OK {
+		for _, m := range provider.Models {
+			rs := r.states.route(provider.Name, m.ID, key)
+			rs.mu.Lock()
+			rs.cooldownUntil = time.Time{}
+			rs.consecFails = 0
+			rs.mu.Unlock()
+		}
 		r.noteAttemptSuccess(provider.Name, "")
 		return
 	}

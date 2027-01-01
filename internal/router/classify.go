@@ -166,7 +166,7 @@ func classifyHTTP(status int, header http.Header, body []byte, secrets []string,
 	f := failure{status: status, code: code, message: message, fallback: true}
 
 	switch {
-	case status != http.StatusPaymentRequired && isQuotaExhausted(code, rawMessage):
+	case (status == 400 || status == 403 || status == 429) && isQuotaExhausted(code, rawMessage):
 		// Free-tier/quota/sign-up walls often arrive as 400/403; they are
 		// not the client's fault and not a dead key — rest the route long
 		// and fall back (the old dsh gap: cooldown stayed 0, dashboard

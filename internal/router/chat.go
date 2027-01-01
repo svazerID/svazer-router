@@ -593,7 +593,7 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 			if timer != nil {
 				timer.Stop()
 			}
-			return r.nativeStream(ctx, w, resp, provider, entry, secrets, attemptNo, started, consec)
+			return r.nativeStream(ctx, w, resp, provider, entry, secrets, attemptNo, started, consec, cancel)
 		}
 		return r.streamResponse(ctx, w, resp, provider, entry, secrets, attemptNo, started, timer, cancel, consec)
 	}

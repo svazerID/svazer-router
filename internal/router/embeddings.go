@@ -120,6 +120,13 @@ func (r *Router) doEmbeddingAttempt(ctx context.Context, w http.ResponseWriter, 
 				}
 			}
 		}
+		if len(texts) > 100 {
+			f := classifyInvalidResponse("too many embedding inputs (max 100)", consec, r.rand01)
+			f.fallback = false
+			f.reason = "bad_request"
+			f.status = 400
+			return attemptOutcome{fail: &f, latency: time.Since(started)}
+		}
 		if len(texts) == 0 {
 			f := classifyInvalidResponse("gemini embeddings need string input", consec, r.rand01)
 			f.fallback = false

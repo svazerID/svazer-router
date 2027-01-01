@@ -439,6 +439,9 @@ func (c *Config) validate(allowMissingKeys bool) error {
 	if c.Server.MaxBodyMB > 1024 {
 		return fmt.Errorf("server.max_body_mb must not exceed 1024")
 	}
+	if c.Server.HealthProbeSeconds < 0 || c.Server.HealthProbeSeconds > 86400 {
+		return fmt.Errorf("server.health_probe_seconds must be between 0 (off) and 86400")
+	}
 	switch c.Alerts.Format {
 	case "", "generic", "discord", "telegram":
 	default:

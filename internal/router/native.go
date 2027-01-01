@@ -182,6 +182,9 @@ func translateNativeBody(provider *config.Provider, entry config.ChainEntry, bod
 		if err != nil {
 			return nil, 0, err
 		}
+		if text == "" {
+			return nil, 0, fmt.Errorf("gemini response has no text content")
+		}
 		return openAICompletion(entry.Model, text, finish, prompt, completion), prompt + completion, nil
 	}
 	return nil, 0, fmt.Errorf("unknown provider type %q", provider.Type)
@@ -238,10 +241,17 @@ func openAIChunk(model, text, finish string) []byte {
 
 // nativeStream translates a native SSE stream into OpenAI chunks. The first
 // content event is validated before headers are sent so fallback still works.
-func (r *Router) nativeStream(ctx context.Context, w http.ResponseWriter, resp *http.Response, provider *config.Provider, entry config.ChainEntry, secrets []string, attemptNo int, started time.Time, consec int) attemptOutcome {
+func (r *Router) nativeStream(ctx context.Context, w http.ResponseWriter, resp *http.Response, provider *config.Provider, entry config.ChainEntry, secrets []string, attemptNo int, started time.Time, consec int, cancel context.CancelFunc) attemptOutcome {
 	reader := bufio.NewReaderSize(resp.Body, 32<<10)
+	idle := time.Duration(provider.StreamIdleTimeoutSeconds) * time.Second
+	var idleTimer *time.Timer
+	if idle > 0 && cancel != nil {
+		idleTimer = time.AfterFunc(idle, cancel)
+		defer idleTimer.Stop()
+	}
 	var pending [][]byte
 	var tokens int64
+	sawText := false
 	committed := false
 	flusher := http.NewResponseController(w)
 	commit := func() bool {
@@ -277,7 +287,14 @@ func (r *Router) nativeStream(ctx context.Context, w http.ResponseWriter, resp *
 		return true
 	}
 	for {
-		line, err := reader.ReadBytes('\n')
+		line, err := readBoundedLine(reader, 1<<20)
+		if idleTimer != nil && len(line) > 0 {
+			idleTimer.Reset(idle)
+		}
+		if err == errLineTooLong && !committed {
+			f := classifyInvalidResponse("upstream stream line too large", consec, r.rand01)
+			return attemptOutcome{fail: &f, latency: time.Since(started)}
+		}
 		line = bytes.TrimSpace(line)
 		if bytes.HasPrefix(line, []byte("data:")) {
 			payload := bytes.TrimSpace(line[5:])
@@ -286,8 +303,21 @@ func (r *Router) nativeStream(ctx context.Context, w http.ResponseWriter, resp *
 				f := classifyInvalidResponse("upstream stream started with an error event: "+sanitizeMessage(isErr, secrets), consec, r.rand01)
 				return attemptOutcome{fail: &f, latency: time.Since(started)}
 			}
+			if isErr != "" && committed {
+				// Headers already sent; end stream without counting success.
+				_, _ = w.Write([]byte("data: [DONE]\n\n"))
+				_ = flusher.Flush()
+				return attemptOutcome{aborted: true, latency: time.Since(started), tokens: tokens}
+			}
 			if usage > 0 {
-				tokens = usage
+				tokens += usage
+			}
+			if text != "" {
+				sawText = true
+			}
+			if finish != "" && !sawText && !committed {
+				f := classifyInvalidResponse("upstream stream finished with no content", consec, r.rand01)
+				return attemptOutcome{fail: &f, latency: time.Since(started)}
 			}
 			if text != "" || finish != "" {
 				if !emit(openAIChunk(entry.Model, text, finish)) {
@@ -396,4 +426,21 @@ func (r *Router) nativeBuffered(ctx context.Context, w http.ResponseWriter, resp
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(translated)
 	return attemptOutcome{latency: latency, tokens: tokens}
+}
+
+var errLineTooLong = fmt.Errorf("line too long")
+
+func readBoundedLine(reader *bufio.Reader, max int) ([]byte, error) {
+	var line []byte
+	for {
+		fragment, err := reader.ReadSlice('\n')
+		line = append(line, fragment...)
+		if len(line) > max {
+			return line, errLineTooLong
+		}
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		return line, err
+	}
 }

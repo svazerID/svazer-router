@@ -111,22 +111,35 @@ func (r *Router) handleAdminAlerts(w http.ResponseWriter, req *http.Request) {
 	if !r.authorizeAdmin(w, req) {
 		return
 	}
-	writeJSON(w, http.StatusOK, r.cfg.Load().Alerts)
+	a := r.cfg.Load().Alerts
+	writeJSON(w, http.StatusOK, map[string]any{
+		"webhook_url_set": a.WebhookURL != "", "format": a.Format,
+		"telegram_chat_id":         a.TelegramChatID,
+		"min_consecutive_failures": a.MinConsecutiveFailures,
+		"cooldown_minutes":         a.CooldownMinutes,
+	})
 }
 
 func (r *Router) handleAdminAlertsUpdate(w http.ResponseWriter, req *http.Request) {
 	if !r.authorizeAdmin(w, req) {
 		return
 	}
-	var in config.Alerts
+	var in struct {
+		config.Alerts
+		KeepWebhookURL bool `json:"keep_webhook_url"`
+	}
 	if !decodeAdminBody(w, req, &in) {
 		return
 	}
 	if !r.mutateOverlay(w, func(cfg *config.Config, overlay *config.Overlay) (int, string) {
-		overlay.Alerts = &in
+		alerts := in.Alerts
+		if in.KeepWebhookURL {
+			alerts.WebhookURL = cfg.Alerts.WebhookURL
+		}
+		overlay.Alerts = &alerts
 		return 0, ""
 	}) {
 		return
 	}
-	writeJSON(w, http.StatusOK, r.cfg.Load().Alerts)
+	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
 }
