@@ -54,6 +54,9 @@ type Config struct {
 	Path string `yaml:"-"`
 	// Overlay is the dashboard overlay merged into this config, if any.
 	Overlay *Overlay `yaml:"-"`
+	// GeneratedKeys is set only when this Load generated a missing
+	// admin/router key on first run, so the caller prints it once.
+	GeneratedKeys *GeneratedKeys `yaml:"-"`
 }
 
 // Server holds HTTP listener settings.
@@ -107,6 +110,12 @@ type Provider struct {
 	KeepKeysFrom string `yaml:"-" json:"keep_keys_from,omitempty"`
 	// Source is "base" or "overlay" after overlay merge.
 	Source string `yaml:"-" json:"-"`
+
+	// anonymousKey marks the placeholder key Validate adds to a
+	// keyless provider, so validating twice (before/after generated
+	// auth keys are applied) does not reject its own placeholder.
+	// An explicit empty key in YAML still errors.
+	anonymousKey bool
 }
 
 // Model is one upstream model. In YAML it may be a plain string or an object
@@ -274,18 +283,42 @@ func expandEnv(value, field string) (string, error) {
 }
 
 // Load reads, expands, merges the dashboard overlay (if present), and
-// validates the config file at path.
+// validates the config file at path. When the config provides no admin
+// key and/or no router key, the missing key is read from
+// <config>.keys.json, generating and storing it there (mode 0600) on
+// first run; cfg.GeneratedKeys then reports what was created so the
+// caller can print it exactly once. A config with both keys never
+// touches the keys file.
 func Load(path string) (*Config, error) {
 	overlay, err := LoadOverlay(path)
 	if err != nil {
 		return nil, err
 	}
-	return LoadWithOverlay(path, overlay)
+	return loadWithOverlay(path, overlay, modeGenerate)
+}
+
+// LoadForCheck validates the config the way serving would — including
+// keys already stored in <config>.keys.json, and a minimal config that
+// would generate its keys on first serve — without writing anything
+// or printing a secret. The returned config is for inspection only;
+// do not serve with it.
+func LoadForCheck(path string) (*Config, error) {
+	overlay, err := LoadOverlay(path)
+	if err != nil {
+		return nil, err
+	}
+	return loadWithOverlay(path, overlay, modeCheck)
 }
 
 // LoadWithOverlay is Load with a caller-supplied overlay, so the
 // dashboard can validate a candidate overlay fully before saving it.
+// Stored generated keys are applied so validation matches the live
+// config, but a candidate check never generates or writes keys.
 func LoadWithOverlay(path string, overlay *Overlay) (*Config, error) {
+	return loadWithOverlay(path, overlay, modeCandidate)
+}
+
+func loadWithOverlay(path string, overlay *Overlay, mode loadMode) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
@@ -305,6 +338,15 @@ func LoadWithOverlay(path string, overlay *Overlay) (*Config, error) {
 		return nil, err
 	}
 	mergeOverlay(&cfg, overlay)
+	// Validate everything else before generating keys, so a broken
+	// config never creates a keys file (or prints a secret) on its
+	// way to failing.
+	if err := cfg.validate(true); err != nil {
+		return nil, err
+	}
+	if err := cfg.applyKeys(mode); err != nil {
+		return nil, err
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -363,7 +405,11 @@ func validateAddr(addr string) error {
 
 // Validate checks the whole config and applies defaults. It is also safe to
 // call on a Config built in code (tests, embedding).
-func (c *Config) Validate() error {
+func (c *Config) Validate() error { return c.validate(false) }
+
+// validate is Validate plus, when allowMissingKeys is set, tolerance
+// for a not-yet-generated router key (see loadWithOverlay).
+func (c *Config) validate(allowMissingKeys bool) error {
 	if c.Server.Addr == "" {
 		c.Server.Addr = DefaultAddr
 	}
@@ -384,7 +430,7 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("auth.router_keys[%d] is empty", i)
 		}
 	}
-	if len(c.Auth.RouterKeys) == 0 && !c.Auth.AllowNoAuth {
+	if len(c.Auth.RouterKeys) == 0 && !c.Auth.AllowNoAuth && !allowMissingKeys {
 		return fmt.Errorf("auth.router_keys is empty: set at least one key, or set auth.allow_no_auth: true to run without authentication (not recommended)")
 	}
 	if c.Auth.AdminKey != "" {
@@ -472,6 +518,9 @@ func validateProvider(p *Provider) error {
 	}
 	seenKeys := make(map[string]bool, len(p.APIKeys))
 	for i, k := range p.APIKeys {
+		if p.anonymousKey && i == 0 && k == "" {
+			continue
+		}
 		if strings.TrimSpace(k) == "" {
 			return fmt.Errorf("provider %q: api_keys[%d] is empty", p.Name, i)
 		}
@@ -484,6 +533,7 @@ func validateProvider(p *Provider) error {
 	// it is treated as one anonymous key.
 	if len(p.APIKeys) == 0 {
 		p.APIKeys = []string{""}
+		p.anonymousKey = true
 	}
 	for name, value := range p.Headers {
 		if strings.TrimSpace(name) == "" || strings.ContainsAny(name, "\r\n:") {

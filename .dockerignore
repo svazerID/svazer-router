@@ -16,4 +16,6 @@ coverage.out
 .local/
 *.log
 *.overlay.json
+*.keys.json
+*.keys.json.lock
 *.usage.json

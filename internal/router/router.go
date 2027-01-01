@@ -133,6 +133,27 @@ func (r *Router) Handler() http.Handler {
 // Config returns the currently active config.
 func (r *Router) Config() *config.Config { return r.cfg.Load() }
 
+// LogGeneratedKeys prints keys generated on first run exactly once,
+// with the keys-file path and a save warning. It is a no-op when the
+// load generated nothing (config already had keys, or stored keys were
+// read back), so restarts and reloads never re-print a secret. This is
+// the one deliberate exception to "keys never reach the logs": the
+// operator has no other way to learn a key the router just invented.
+func LogGeneratedKeys(logger *slog.Logger, cfg *config.Config) {
+	if cfg == nil || cfg.GeneratedKeys == nil {
+		return
+	}
+	g := cfg.GeneratedKeys
+	attrs := []any{"keys_file", g.Path}
+	if g.AdminKey != "" {
+		attrs = append(attrs, "admin_key", g.AdminKey)
+	}
+	if g.RouterKey != "" {
+		attrs = append(attrs, "router_key", g.RouterKey)
+	}
+	logger.Warn("generated missing auth keys on first run; save them now — they are printed only this once and stored in the keys file (mode 0600), set auth.admin_key/auth.router_keys in the config to use your own instead", attrs...)
+}
+
 // Reload re-reads the .env file and the config file, validates the result
 // fully, and only then swaps it in. A broken new config leaves the old one
 // serving. Variables that came from .env are refreshed (real environment
@@ -158,6 +179,7 @@ func (r *Router) Reload() error {
 	r.cfg.Store(cfg)
 	r.states.prune(cfg)
 	r.pruneRoundRobin(cfg)
+	LogGeneratedKeys(r.logger, cfg)
 	if old != nil && old.Server.Addr != cfg.Server.Addr {
 		r.logger.Warn("server.addr changed in config; restart required to apply",
 			"old", old.Server.Addr, "new", cfg.Server.Addr)
@@ -297,8 +319,10 @@ func (r *Router) authorizeRouter(w http.ResponseWriter, req *http.Request) bool 
 	return false
 }
 
-// authorizeAdmin checks the admin key. Without an admin key configured the
-// admin endpoints do not exist at all (404), so they cannot be probed.
+// authorizeAdmin checks the admin key. A config loaded from disk always
+// has one (generated on first run when unset); the empty case only
+// remains for configs built in code, where admin endpoints answer 404
+// so they cannot be probed.
 func (r *Router) authorizeAdmin(w http.ResponseWriter, req *http.Request) bool {
 	cfg := r.cfg.Load()
 	if cfg.Auth.AdminKey == "" {

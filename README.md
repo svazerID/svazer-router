@@ -43,8 +43,9 @@ sees one clean answer.
   and `X-Router-Attempts`. JSON logs record metadata and token usage, never
   prompts or keys.
 - Separate client keys and admin key, constant-time comparison, request body
-  limits. The router refuses to start without client keys unless you
-  explicitly opt into `allow_no_auth`.
+  limits. No keys in the config? The router generates the missing ones on
+  first run, prints them once, and stores them beside the config — there
+  is no shared default key. `allow_no_auth` remains an explicit opt-in.
 
 ## Quickstart
 
@@ -61,6 +62,18 @@ cp .env.example .env
 Edit `.env` with your real keys and `config.yaml` with your providers'
 base URLs and model names. Keys are referenced as `${ENV_VAR}` in the config;
 the router fails fast if a referenced variable is missing.
+
+Fastest start: you may delete the whole `auth:` section (or just one of
+its keys). On first run the router generates the missing admin/router
+key — 256-bit, `sr-admin-…` / `sr-…` — prints it **once** in the startup
+log with a save warning, and stores it in `config.yaml.keys.json` beside
+the config (mode `0600`, gitignored). Later starts and hot reloads read
+that file and never print the keys again. Save them from the first log,
+or set your own `auth.admin_key` / `auth.router_keys` instead; a config
+that already has both never touches the keys file. A corrupt keys file
+stops startup with a clear error rather than being silently replaced.
+The directory beside the config must be writable for that first run;
+with a read-only config mount (Docker), set both keys via env instead.
 
 ```sh
 make build
@@ -105,9 +118,9 @@ See [`config.example.yaml`](config.example.yaml) for a commented example.
 |---|---|
 | `server.addr` | Listen address (default `127.0.0.1:8787`). Changing it needs a restart. |
 | `server.max_body_mb` | Max client request body size (default 10, max 1024). |
-| `auth.router_keys` | Keys clients use. Supports `${ENV_VAR}`. |
-| `auth.admin_key` | Key for `/admin/*`. Empty disables admin endpoints. Must differ from every router key. |
-| `auth.allow_no_auth` | Run without client keys. Trusted networks only. |
+| `auth.router_keys` | Keys clients use. Supports `${ENV_VAR}`. Empty (and no overlay key) = generated on first run into `<config>.keys.json`. |
+| `auth.admin_key` | Key for the dashboard and `/admin/*`. Empty = generated on first run. Must differ from every router key. |
+| `auth.allow_no_auth` | Run without client keys (admin key is still generated if unset). Trusted networks only. |
 | `providers[].name` | Short name, no slashes. Internal only — never part of a public model name. |
 | `providers[].base_url` | OpenAI-compatible base URL, e.g. `https://host/v1`. |
 | `providers[].api_keys` | One or more keys, rotated automatically. Empty = no auth header (local servers). |
@@ -215,7 +228,9 @@ redirects to `/`.
 
 ## Dashboard
 
-Open `http://127.0.0.1:8787/dashboard` and enter your `auth.admin_key`. The
+Open `http://127.0.0.1:8787/dashboard` and enter your admin key — the
+`auth.admin_key` from the config, or the `sr-admin-…` key printed once
+in the first startup log. The
 dashboard is a single page embedded in the binary — no CDN, no external
 fonts, no build step, black-and-white. Sections: **Overview** (health,
 Attention panel, provider health, latest requests), **Playground** (chatbot
@@ -257,15 +272,19 @@ tokens; nothing is estimated.
 
 The admin key is kept in the browser's `localStorage` (so login survives
 closing the tab, until you log out) and sent as a Bearer token to this router; it never appears in a URL. The page is
-served with a strict nonce-based CSP. Without an `auth.admin_key` in the
-config the admin endpoints do not exist, so the dashboard cannot log in.
+served with a strict nonce-based CSP. The generated router key shows in
+API Keys with source `generated`; it cannot be revoked from the
+dashboard — set `auth.router_keys` in the config to replace it.
 Do not expose the dashboard beyond localhost without TLS in front of it
 (reverse proxy or tunnel), exactly like the admin endpoints themselves.
 
 ## Security notes
 
 - Keys live in environment variables or a gitignored `.env`; never commit
-  them. A `.dockerignore` keeps `.env`, local configs, and local state out
+  them. Generated first-run keys live in `<config>.keys.json` (mode
+  `0600`); it is gitignored and dockerignored — treat it like a secret
+  and scrub the one-time startup log line after saving the keys. A
+  `.dockerignore` keeps `.env`, local configs, and local state out
   of the Docker build context. Provider error messages are sanitized (keys
   redacted, length capped) before reaching clients or logs.
 - The router speaks plain HTTP. Put it behind TLS (reverse proxy or tunnel)

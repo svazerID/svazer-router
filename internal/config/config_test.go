@@ -112,14 +112,6 @@ func TestValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name: "no router keys without allow_no_auth",
-			config: `
-providers: [{name: a, base_url: "https://a.example/v1", models: [m]}]
-combos: {"combo:x": {chain: ["a/m"]}}
-`,
-			wantErr: "allow_no_auth",
-		},
-		{
 			name: "duplicate provider",
 			config: `
 auth: {router_keys: ["k"]}
