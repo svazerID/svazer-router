@@ -29,10 +29,11 @@ type Overlay struct {
 
 // OverlayKey is one dashboard-generated router API key.
 type OverlayKey struct {
-	ID        string `json:"id"`
-	Label     string `json:"label,omitempty"`
-	Key       string `json:"key"`
-	CreatedAt string `json:"created_at,omitempty"`
+	ID               string `json:"id"`
+	Label            string `json:"label,omitempty"`
+	Key              string `json:"key"`
+	CreatedAt        string `json:"created_at,omitempty"`
+	DailyTokenBudget int64  `json:"daily_token_budget,omitempty"`
 }
 
 // OverlayPath returns the overlay file path for a config path.
@@ -185,7 +186,7 @@ func mergeOverlay(cfg *Config, overlay *Overlay) {
 	for _, ok := range overlay.RouterKeys {
 		cfg.Auth.RouterKeys = append(cfg.Auth.RouterKeys, ok.Key)
 		cfg.Auth.KeyMeta = append(cfg.Auth.KeyMeta, RouterKeyMeta{
-			ID: ok.ID, Label: ok.Label, Source: "overlay", Key: ok.Key, CreatedAt: ok.CreatedAt,
+			ID: ok.ID, Label: ok.Label, Source: "overlay", Key: ok.Key, CreatedAt: ok.CreatedAt, DailyTokenBudget: ok.DailyTokenBudget,
 		})
 	}
 }

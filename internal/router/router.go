@@ -128,6 +128,7 @@ func (r *Router) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/keys", r.handleAdminKeys)
 	mux.HandleFunc("POST /admin/keys", r.handleAdminKeyCreate)
 	mux.HandleFunc("DELETE /admin/keys/{id}", r.handleAdminKeyDelete)
+	mux.HandleFunc("PUT /admin/keys/{id}/budget", r.handleAdminKeyBudget)
 	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
 		writeError(w, http.StatusNotFound, "not found: "+req.URL.Path, "invalid_request_error", "not_found")
 	})

@@ -23,11 +23,12 @@ type usageBucket struct {
 }
 
 type usageData struct {
-	Totals     usageBucket             `json:"totals"`
-	ByProvider map[string]*usageBucket `json:"by_provider"`
-	ByModel    map[string]*usageBucket `json:"by_model"`
-	ByCombo    map[string]*usageBucket `json:"by_combo"`
-	Hourly     map[string]*usageBucket `json:"hourly"` // UTC hour, RFC3339 truncated
+	Totals         usageBucket             `json:"totals"`
+	ByProvider     map[string]*usageBucket `json:"by_provider"`
+	ByModel        map[string]*usageBucket `json:"by_model"`
+	ByCombo        map[string]*usageBucket `json:"by_combo"`
+	Hourly         map[string]*usageBucket `json:"hourly"`                      // UTC hour, RFC3339 truncated
+	ByClientKeyDay map[string]int64        `json:"by_client_key_day,omitempty"` // date|keyhash -> tokens
 }
 
 type usageStore struct {
@@ -40,10 +41,11 @@ type usageStore struct {
 
 func newUsageStore(configPath string) *usageStore {
 	u := &usageStore{data: usageData{
-		ByProvider: map[string]*usageBucket{},
-		ByModel:    map[string]*usageBucket{},
-		ByCombo:    map[string]*usageBucket{},
-		Hourly:     map[string]*usageBucket{},
+		ByProvider:     map[string]*usageBucket{},
+		ByModel:        map[string]*usageBucket{},
+		ByCombo:        map[string]*usageBucket{},
+		Hourly:         map[string]*usageBucket{},
+		ByClientKeyDay: map[string]int64{},
 	}}
 	if configPath == "" {
 		return u
@@ -64,6 +66,9 @@ func newUsageStore(configPath string) *usageStore {
 			}
 			if u.data.Hourly == nil {
 				u.data.Hourly = map[string]*usageBucket{}
+			}
+			if u.data.ByClientKeyDay == nil {
+				u.data.ByClientKeyDay = map[string]int64{}
 			}
 		}
 		// A corrupt usage file starts empty rather than blocking the

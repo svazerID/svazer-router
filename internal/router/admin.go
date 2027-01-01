@@ -715,9 +715,18 @@ func (r *Router) handleAdminKeys(w http.ResponseWriter, req *http.Request) {
 		if id == "" {
 			id = baseKeyID(meta.Key)
 		}
+		used := r.usage.clientTokensToday(r.now(), meta.Key)
+		remaining := int64(-1)
+		if meta.DailyTokenBudget > 0 {
+			remaining = meta.DailyTokenBudget - used
+			if remaining < 0 {
+				remaining = 0
+			}
+		}
 		out = append(out, map[string]any{
 			"id": id, "label": meta.Label, "source": meta.Source,
 			"masked": maskedKey(meta.Key), "created_at": meta.CreatedAt,
+			"daily_token_budget": meta.DailyTokenBudget, "used_today": used, "remaining_today": remaining,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"keys": out})
@@ -728,7 +737,8 @@ func (r *Router) handleAdminKeyCreate(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	var in struct {
-		Label string `json:"label"`
+		Label            string `json:"label"`
+		DailyTokenBudget int64  `json:"daily_token_budget"`
 	}
 	if req.ContentLength > 0 && !decodeAdminBody(w, req, &in) {
 		return
@@ -745,7 +755,7 @@ func (r *Router) handleAdminKeyCreate(w http.ResponseWriter, req *http.Request) 
 	createdAt := r.now().UTC().Format(time.RFC3339)
 	if !r.mutateOverlay(w, func(cfg *config.Config, overlay *config.Overlay) (int, string) {
 		overlay.RouterKeys = append(overlay.RouterKeys, config.OverlayKey{
-			ID: id, Label: strings.TrimSpace(in.Label), Key: key, CreatedAt: createdAt,
+			ID: id, Label: strings.TrimSpace(in.Label), Key: key, CreatedAt: createdAt, DailyTokenBudget: in.DailyTokenBudget,
 		})
 		return 0, ""
 	}) {

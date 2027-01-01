@@ -88,11 +88,12 @@ type Auth struct {
 
 // RouterKeyMeta describes one router API key and where it came from.
 type RouterKeyMeta struct {
-	ID        string
-	Label     string
-	Source    string // "base" or "overlay"
-	Key       string
-	CreatedAt string
+	ID               string
+	Label            string
+	Source           string // "base" or "overlay"
+	Key              string
+	CreatedAt        string
+	DailyTokenBudget int64 // 0 = unlimited
 }
 
 // Provider is one upstream OpenAI-compatible API.

@@ -289,6 +289,14 @@ dashboard — set `auth.router_keys` in the config to replace it.
 Do not expose the dashboard beyond localhost without TLS in front of it
 (reverse proxy or tunnel), exactly like the admin endpoints themselves.
 
+## Per-key daily budgets
+
+Dashboard-created API keys can carry a daily token budget (set at creation
+or later in API Keys). Usage counts provider-reported tokens per UTC day,
+persisted with the usage file; once spent, requests get `429
+budget_exceeded` until UTC midnight. `0` means unlimited. A request that
+crosses the line mid-flight completes — the next one is refused.
+
 ## Alerts
 
 Set `alerts.webhook_url` (or use the dashboard) and the router POSTs one

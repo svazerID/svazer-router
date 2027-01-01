@@ -132,6 +132,11 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 	if !r.authorizeRouter(w, httpReq) {
 		return
 	}
+	clientKey := bearerToken(httpReq)
+	if !r.checkBudget(w, clientKey) {
+		return
+	}
+	httpReq = httpReq.WithContext(context.WithValue(httpReq.Context(), clientKeyCtx{}, clientKey))
 	maxBody := int64(cfg.Server.MaxBodyMB) << 20
 	body, err := io.ReadAll(io.LimitReader(httpReq.Body, maxBody+1))
 	if err != nil {
@@ -213,6 +218,9 @@ func (r *Router) serveChat(w http.ResponseWriter, httpReq *http.Request, chatReq
 			}
 			if outcome.fail == nil {
 				rs.recordSuccess(outcome.latency, outcome.tokens)
+				if ck, _ := httpReq.Context().Value(clientKeyCtx{}).(string); ck != "" {
+					r.usage.addClientTokens(r.now(), ck, outcome.tokens)
+				}
 				r.noteAttemptSuccess(entry.Provider, entry.Model)
 				ks.mu.Lock()
 				ks.successes++
