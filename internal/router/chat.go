@@ -503,7 +503,16 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 	secrets := append([]string{key}, provider.APIKeys...)
 	consec := r.consecFails(provider, entry, key)
 
-	body, err := chatReq.bodyForModel(entry.Model)
+	native := provider.Type == "anthropic" || provider.Type == "gemini"
+	var body []byte
+	var err error
+	endpoint := provider.BaseURL + "/chat/completions"
+	var nativeHeaders map[string]string
+	if native {
+		endpoint, body, nativeHeaders, err = nativeRequest(provider, entry, chatReq, key)
+	} else {
+		body, err = chatReq.bodyForModel(entry.Model)
+	}
 	if err != nil {
 		f := classifyInvalidResponse("could not encode upstream request", consec, r.rand01)
 		return attemptOutcome{fail: &f, latency: time.Since(started)}
@@ -524,7 +533,7 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 	}
 
 	upstreamReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost,
-		provider.BaseURL+"/chat/completions", bytes.NewReader(body))
+		endpoint, bytes.NewReader(body))
 	if err != nil {
 		f := classifyNetwork(err, consec, r.rand01)
 		return attemptOutcome{fail: &f, latency: time.Since(started)}
@@ -538,7 +547,13 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 	} else {
 		upstreamReq.Header.Set("Accept", "application/json")
 	}
-	if key != "" {
+	if native {
+		for name, value := range nativeHeaders {
+			if value != "" {
+				upstreamReq.Header.Set(name, value)
+			}
+		}
+	} else if key != "" {
 		upstreamReq.Header.Set("Authorization", "Bearer "+key)
 	}
 	upstreamReq.Header.Set("X-Request-Id", requestID)
@@ -564,7 +579,16 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 	}
 
 	if chatReq.stream {
+		if native {
+			if timer != nil {
+				timer.Stop()
+			}
+			return r.nativeStream(ctx, w, resp, provider, entry, secrets, attemptNo, started, consec)
+		}
 		return r.streamResponse(ctx, w, resp, provider, entry, secrets, attemptNo, started, timer, cancel, consec)
+	}
+	if native {
+		return r.nativeBuffered(ctx, w, resp, provider, entry, secrets, attemptNo, started, consec)
 	}
 	return r.bufferedResponse(ctx, w, resp, provider, entry, secrets, attemptNo, started, consec)
 }

@@ -118,6 +118,7 @@ func removeString(list []string, value string) []string {
 
 type providerInput struct {
 	Name           string         `json:"name"`
+	Type           string         `json:"type"`
 	BaseURL        string         `json:"base_url"`
 	APIKeys        []string       `json:"api_keys"`
 	Models         []config.Model `json:"models"`
@@ -163,7 +164,7 @@ func (r *Router) providerView(p config.Provider) map[string]any {
 		models = append(models, map[string]any{"id": m.ID, "alias": m.Alias, "capabilities": m.Capabilities})
 	}
 	return map[string]any{
-		"name": p.Name, "base_url": p.BaseURL, "source": p.Source,
+		"name": p.Name, "type": p.Type, "base_url": p.BaseURL, "source": p.Source,
 		"models": models, "rpm": p.RPM, "max_concurrent": p.MaxConcurrent,
 		"timeout_seconds": p.TimeoutSeconds, "weight": p.Weight,
 		"key_count": keyCount, "keys_masked": masked,
@@ -208,7 +209,7 @@ func (r *Router) handleAdminProviderCreate(w http.ResponseWriter, req *http.Requ
 		}
 		overlay.DeletedProviders = removeString(overlay.DeletedProviders, in.Name)
 		overlay.Providers = append(overlay.Providers, config.Provider{
-			Name: in.Name, BaseURL: in.BaseURL, APIKeys: cleanKeys(in.APIKeys),
+			Name: in.Name, Type: in.Type, BaseURL: in.BaseURL, APIKeys: cleanKeys(in.APIKeys),
 			Models: in.Models, RPM: in.RPM, MaxConcurrent: in.MaxConcurrent,
 			TimeoutSeconds: in.TimeoutSeconds, Weight: in.Weight,
 		})
@@ -249,7 +250,7 @@ func (r *Router) handleAdminProviderUpdate(w http.ResponseWriter, req *http.Requ
 			return http.StatusConflict, fmt.Sprintf("provider %q already exists; pick another name", newName)
 		}
 		updated := config.Provider{
-			Name: newName, BaseURL: in.BaseURL, Models: in.Models,
+			Name: newName, Type: in.Type, BaseURL: in.BaseURL, Models: in.Models,
 			RPM: in.RPM, MaxConcurrent: in.MaxConcurrent,
 			TimeoutSeconds: in.TimeoutSeconds, Weight: in.Weight,
 		}
@@ -259,6 +260,9 @@ func (r *Router) handleAdminProviderUpdate(w http.ResponseWriter, req *http.Requ
 			if overlay.Providers[i].Name == name {
 				stored = &overlay.Providers[i]
 			}
+		}
+		if updated.Type == "" {
+			updated.Type = existing.Type
 		}
 		if stored != nil {
 			// Fields the form does not carry survive the edit/rename.

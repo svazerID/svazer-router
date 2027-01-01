@@ -19,6 +19,7 @@ auth:
 
 providers:
   - name: provider-a
+    # type: openai (default) | anthropic | gemini
     base_url: "https://provider-a.example/v1"
     api_keys: ["${PROVIDER_A_API_KEY}"]
     models:

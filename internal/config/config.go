@@ -87,7 +87,11 @@ type RouterKeyMeta struct {
 
 // Provider is one upstream OpenAI-compatible API.
 type Provider struct {
-	Name           string   `yaml:"name" json:"name"`
+	Name string `yaml:"name" json:"name"`
+	// Type is the upstream wire format: "openai" (default), "anthropic"
+	// (/v1/messages) or "gemini" (generateContent). Clients always speak
+	// OpenAI format; native providers are translated both ways.
+	Type           string   `yaml:"type" json:"type,omitempty"`
 	BaseURL        string   `yaml:"base_url" json:"base_url"`
 	APIKeys        []string `yaml:"api_keys" json:"api_keys,omitempty"`
 	Models         []Model  `yaml:"models" json:"models"`
@@ -485,6 +489,13 @@ func validateProvider(p *Provider) error {
 	}
 	if strings.Contains(p.Name, "/") {
 		return fmt.Errorf("provider %q: name must not contain '/'", p.Name)
+	}
+	switch p.Type {
+	case "", "openai":
+		p.Type = "openai"
+	case "anthropic", "gemini":
+	default:
+		return fmt.Errorf("provider %q: unknown type %q (valid: openai, anthropic, gemini)", p.Name, p.Type)
 	}
 	u, err := url.Parse(p.BaseURL)
 	if err != nil {

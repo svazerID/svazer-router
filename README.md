@@ -172,6 +172,14 @@ Two strategy details worth knowing:
   provider's weight, then to 1. Weight never disables a route; remove the
   entry from the chain to disable it.
 
+Native Anthropic and Gemini providers work too: set `type: anthropic`
+(base URL like `https://api.anthropic.com/v1`) or `type: gemini`
+(`https://generativelanguage.googleapis.com/v1beta`) on a provider and the
+router translates OpenAI-format client requests — including streaming —
+to `/messages` or `generateContent` and back. They join combos and
+fallback like any other provider. Text content is translated; tool calls
+and images through native providers are not yet.
+
 ## How fallback decides
 
 | Upstream result | Router behaviour |
