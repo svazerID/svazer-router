@@ -1848,7 +1848,7 @@ function renderKeys() {
           }));
         actions.append(revoke);
       } else {
-        actions.append(el("span", "hint", "config"));
+        actions.append(el("span", "hint", k.source === "generated" ? "keys file" : "config"));
       }
       const label = el("span");
       label.append(document.createTextNode(k.label || "—"));

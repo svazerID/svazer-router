@@ -94,6 +94,7 @@ func (r *Router) mutateOverlayHook(w http.ResponseWriter, fn func(cfg *config.Co
 		return false
 	}
 	r.cfg.Store(cfg)
+	LogGeneratedKeys(r.logger, cfg)
 	if afterLoad != nil {
 		afterLoad()
 	}
@@ -765,6 +766,9 @@ func (r *Router) handleAdminKeyDelete(w http.ResponseWriter, req *http.Request) 
 			}
 			if metaID == id && meta.Source == "base" {
 				return http.StatusBadRequest, "this key comes from the YAML config (auth.router_keys) and cannot be revoked from the dashboard; remove it from the config file and reload"
+			}
+			if metaID == id && meta.Source == "generated" {
+				return http.StatusBadRequest, "this key was generated on first run and lives in the keys file next to the config; set auth.router_keys in the config (or delete the keys file while stopped) to replace it"
 			}
 		}
 		kept := overlay.RouterKeys[:0]

@@ -38,7 +38,14 @@ func main() {
 		logger.Error("could not load .env file", "error", err.Error())
 		os.Exit(1)
 	}
-	cfg, err := config.Load(*configPath)
+	var cfg *config.Config
+	var err error
+	if *checkOnly {
+		// Validate without generating keys or printing a secret.
+		cfg, err = config.LoadForCheck(*configPath)
+	} else {
+		cfg, err = config.Load(*configPath)
+	}
 	if err != nil {
 		logger.Error("invalid config", "error", err.Error())
 		os.Exit(1)
@@ -48,6 +55,7 @@ func main() {
 			len(cfg.Providers), len(cfg.Combos), cfg.Server.Addr)
 		return
 	}
+	router.LogGeneratedKeys(logger, cfg)
 	if len(cfg.Auth.RouterKeys) == 0 && cfg.Auth.AllowNoAuth {
 		logger.Warn("auth.allow_no_auth is true: the API is open to anyone who can reach it")
 	}

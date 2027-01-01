@@ -20,6 +20,8 @@ coverage.out
 .DS_Store
 .local/
 *.overlay.json
+*.keys.json
+*.keys.json.lock
 *.usage.json
 *.pid
 docs/dashboard-spec.md

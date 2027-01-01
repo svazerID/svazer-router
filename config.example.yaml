@@ -8,10 +8,12 @@ server:
   max_body_mb: 10
 
 auth:
-  # Keys your clients use to talk to this router.
+  # Keys your clients use to talk to this router. Both keys are
+  # optional: leave one (or the whole auth section) out and the router
+  # generates it on first run, prints it once in the startup log, and
+  # stores it in <config>.keys.json (mode 0600) beside this file.
   router_keys: ["${ROUTER_API_KEY}"]
-  # Separate key for /admin/status and /admin/reload. Leave empty to
-  # disable the admin endpoints entirely.
+  # Separate key for the dashboard and /admin/* endpoints.
   admin_key: "${ROUTER_ADMIN_KEY}"
   # allow_no_auth: true   # only for a trusted local network; not recommended
 
