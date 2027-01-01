@@ -112,6 +112,7 @@ func (r *Router) Handler() http.Handler {
 	mux.HandleFunc("GET /health", r.handleHealth)
 	mux.HandleFunc("GET /v1/models", r.handleModels)
 	mux.HandleFunc("POST /v1/chat/completions", r.handleChat)
+	mux.HandleFunc("POST /v1/embeddings", r.handleEmbeddings)
 	mux.HandleFunc("GET /admin/status", r.handleAdminStatus)
 	mux.HandleFunc("POST /admin/reload", r.handleAdminReload)
 	mux.HandleFunc("GET /admin/providers", r.handleAdminProviders)

@@ -289,6 +289,10 @@ dashboard — set `auth.router_keys` in the config to replace it.
 Do not expose the dashboard beyond localhost without TLS in front of it
 (reverse proxy or tunnel), exactly like the admin endpoints themselves.
 
+Embeddings: `POST /v1/embeddings` routes through the same combos and
+fallback (OpenAI `/embeddings`, Gemini `embedContent` translated;
+Anthropic providers are skipped — no embeddings API).
+
 ## Health probes
 
 `server.health_probe_seconds: 300` enables scheduled probes of every
