@@ -24,6 +24,9 @@ var faviconSVG []byte
 //go:embed og.png
 var ogPNG []byte
 
+//go:embed apple-touch-icon.png
+var appleTouchPNG []byte
+
 // The operator's real svazer logo (white S bolt + wordmark on black),
 // used by the landing page. Embedded as-is, never redrawn.
 //
@@ -40,7 +43,7 @@ func (r *Router) handleLogo(w http.ResponseWriter, req *http.Request) {
 	_, _ = w.Write(logoJPG)
 }
 
-// handleFavicon serves the brand mark (white bars on black) for tabs
+// handleFavicon serves the svazer S mark (white on black) for tabs
 // and bookmarks. Public and cacheable: it holds no data.
 func (r *Router) handleFavicon(w http.ResponseWriter, req *http.Request) {
 	h := w.Header()
@@ -49,6 +52,17 @@ func (r *Router) handleFavicon(w http.ResponseWriter, req *http.Request) {
 	h.Set("Cache-Control", "public, max-age=86400")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(faviconSVG)
+}
+
+// handleAppleTouchIcon serves the 180x180 PNG iOS uses for home-screen
+// icons (it ignores SVG favicons).
+func (r *Router) handleAppleTouchIcon(w http.ResponseWriter, req *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", "image/png")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "public, max-age=86400")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(appleTouchPNG)
 }
 
 // handleOGImage serves the 1200x630 social preview card.
