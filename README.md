@@ -49,8 +49,11 @@ sees one clean answer.
 
 ## Quickstart
 
-Requires Go 1.23+ to build from source; no prebuilt binaries are published
-yet.
+Prebuilt binaries for Linux, macOS and Windows (amd64 + arm64) are on the
+[Releases](https://github.com/svazerID/svazer-router/releases) page with
+SHA-256 checksums, or pull the Docker image:
+`docker pull ghcr.io/svazerid/svazer-router:latest`. Building from source
+needs Go 1.23+.
 
 ```sh
 git clone https://github.com/svazerID/svazer-router.git
@@ -100,7 +103,7 @@ server:
 ```
 
 ```sh
-docker build -t svazer-router .
+docker build -t svazer-router .  # or: docker pull ghcr.io/svazerid/svazer-router:latest
 docker run --rm -p 8787:8787 --env-file .env \
   -v "$PWD/config.yaml:/config/config.yaml:ro" svazer-router
 ```
