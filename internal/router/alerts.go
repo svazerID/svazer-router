@@ -46,8 +46,12 @@ func alertPayload(cfg config.Alerts, ev alertEvent) []byte {
 	return body
 }
 
-// noteAttemptFailure fires provider_down once per outage (anti-spam:
-// one alert until recovery, plus a cooldown between outages).
+func alertRouteKey(provider, model string) string { return provider + "\x00" + model }
+
+// noteAttemptFailure fires provider_down once per route outage, only after
+// the route failed MinConsecutiveFailures times in a row (default 3) — a
+// single failure never alerts. Anti-spam: one alert per route until that
+// route recovers, plus a cooldown between outages of the same route.
 func (r *Router) noteAttemptFailure(provider, model, reason, message string, consec int) {
 	cfg := r.cfg.Load().Alerts
 	if cfg.WebhookURL == "" {
@@ -64,13 +68,14 @@ func (r *Router) noteAttemptFailure(provider, model, reason, message string, con
 	if cooldown <= 0 {
 		cooldown = time.Hour
 	}
+	route := alertRouteKey(provider, model)
 	r.alerts.mu.Lock()
-	if r.alerts.alerted[provider] || r.now().Sub(r.alerts.lastAlert[provider]) < cooldown && !r.alerts.lastAlert[provider].IsZero() {
+	if r.alerts.alerted[route] || !r.alerts.lastAlert[route].IsZero() && r.now().Sub(r.alerts.lastAlert[route]) < cooldown {
 		r.alerts.mu.Unlock()
 		return
 	}
-	r.alerts.alerted[provider] = true
-	r.alerts.lastAlert[provider] = r.now()
+	r.alerts.alerted[route] = true
+	r.alerts.lastAlert[route] = r.now()
 	r.alerts.mu.Unlock()
 	r.sendAlert(cfg, alertEvent{Event: "provider_down", Provider: provider, Model: model, Reason: reason, Message: message, Time: r.now().UTC().Format(time.RFC3339)})
 }
@@ -80,9 +85,10 @@ func (r *Router) noteAttemptSuccess(provider, model string) {
 	if cfg.WebhookURL == "" {
 		return
 	}
+	route := alertRouteKey(provider, model)
 	r.alerts.mu.Lock()
-	was := r.alerts.alerted[provider]
-	r.alerts.alerted[provider] = false
+	was := r.alerts.alerted[route]
+	r.alerts.alerted[route] = false
 	r.alerts.mu.Unlock()
 	if was {
 		r.sendAlert(cfg, alertEvent{Event: "provider_recovered", Provider: provider, Model: model, Time: r.now().UTC().Format(time.RFC3339)})

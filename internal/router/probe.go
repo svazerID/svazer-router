@@ -10,11 +10,19 @@ import (
 	"github.com/svazerID/svazer-router/internal/config"
 )
 
-type probeResult struct {
+type probeKeyResult struct {
+	Key        string `json:"key"` // masked, never the raw key
 	OK         bool   `json:"ok"`
 	StatusCode int    `json:"status_code"`
-	CheckedAt  string `json:"checked_at"`
 	Error      string `json:"error,omitempty"`
+}
+
+type probeResult struct {
+	OK         bool             `json:"ok"`
+	StatusCode int              `json:"status_code"`
+	CheckedAt  string           `json:"checked_at"`
+	Error      string           `json:"error,omitempty"`
+	Keys       []probeKeyResult `json:"keys,omitempty"`
 }
 
 type probeStore struct {
@@ -58,16 +66,77 @@ func (r *Router) probeOnce(ctx context.Context) {
 	}
 }
 
+// probeProvider checks every key of the provider, not just the first:
+// a dead key is disabled/cooled per key while healthy keys keep the
+// provider usable. Provider OK means at least one key answered 2xx.
 func (r *Router) probeProvider(ctx context.Context, provider *config.Provider) {
-	key := ""
-	if len(provider.APIKeys) > 0 {
-		key = provider.APIKeys[0]
+	keys := provider.APIKeys
+	if len(keys) == 0 {
+		keys = []string{""}
 	}
+	result := probeResult{CheckedAt: r.now().UTC().Format(time.RFC3339)}
+	anyOK := false
+	for _, key := range keys {
+		kr := r.probeKey(ctx, provider, key)
+		result.Keys = append(result.Keys, kr)
+		if kr.OK {
+			anyOK = true
+			ks := r.states.key(provider.Name, key)
+			ks.mu.Lock()
+			ks.disabled = false
+			ks.mu.Unlock()
+			for _, m := range provider.Models {
+				rs := r.states.route(provider.Name, m.ID, key)
+				rs.mu.Lock()
+				rs.cooldownUntil = time.Time{}
+				rs.consecFails = 0
+				rs.mu.Unlock()
+				r.noteAttemptSuccess(provider.Name, m.ID)
+			}
+			continue
+		}
+		result.StatusCode = kr.StatusCode
+		result.Error = kr.Error
+		if kr.StatusCode == 401 || kr.StatusCode == 403 || kr.StatusCode == 402 {
+			ks := r.states.key(provider.Name, key)
+			ks.mu.Lock()
+			ks.disabled = true
+			ks.mu.Unlock()
+		}
+		// Short cooldown: probes re-check soon. Alert threshold counts
+		// consecutive probe failures per route like real attempts.
+		for _, m := range provider.Models {
+			rs := r.states.route(provider.Name, m.ID, key)
+			rs.recordFailure(r.now(), time.Minute, "probe_failed", "health probe failed: "+kr.Error)
+			rs.mu.Lock()
+			consec := rs.consecFails
+			rs.mu.Unlock()
+			r.noteAttemptFailure(provider.Name, m.ID, "probe_failed", kr.Error, consec)
+		}
+	}
+	result.OK = anyOK
+	if anyOK {
+		result.Error = ""
+		if len(result.Keys) > 0 {
+			for _, kr := range result.Keys {
+				if kr.OK {
+					result.StatusCode = kr.StatusCode
+					break
+				}
+			}
+		}
+	}
+	r.probes.mu.Lock()
+	r.probes.m[provider.Name] = result
+	r.probes.mu.Unlock()
+}
+
+func (r *Router) probeKey(ctx context.Context, provider *config.Provider, key string) probeKeyResult {
 	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, provider.BaseURL+"/models", nil)
 	if err != nil {
-		return
+		return probeKeyResult{Key: maskedKey(key), Error: "connection failed"}
 	}
 	for name, value := range provider.Headers {
 		req.Header.Set(name, value)
@@ -84,38 +153,17 @@ func (r *Router) probeProvider(ctx context.Context, provider *config.Provider) {
 		}
 	}
 	resp, err := r.client.Do(req)
-	result := probeResult{CheckedAt: r.now().UTC().Format(time.RFC3339)}
+	kr := probeKeyResult{Key: maskedKey(key)}
 	if err != nil {
-		result.Error = "connection failed"
-	} else {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		resp.Body.Close()
-		result.StatusCode = resp.StatusCode
-		result.OK = resp.StatusCode >= 200 && resp.StatusCode < 300
-		if !result.OK {
-			result.Error = http.StatusText(resp.StatusCode)
-		}
+		kr.Error = "connection failed"
+		return kr
 	}
-	r.probes.mu.Lock()
-	r.probes.m[provider.Name] = result
-	r.probes.mu.Unlock()
-	if result.OK {
-		for _, m := range provider.Models {
-			rs := r.states.route(provider.Name, m.ID, key)
-			rs.mu.Lock()
-			rs.cooldownUntil = time.Time{}
-			rs.consecFails = 0
-			rs.mu.Unlock()
-		}
-		r.noteAttemptSuccess(provider.Name, "")
-		return
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	resp.Body.Close()
+	kr.StatusCode = resp.StatusCode
+	kr.OK = resp.StatusCode >= 200 && resp.StatusCode < 300
+	if !kr.OK {
+		kr.Error = http.StatusText(resp.StatusCode)
 	}
-	// A failing probe cools every route of the provider briefly so the
-	// dashboard and routing agree the provider is sick before a real
-	// request has to discover it. Short cooldown: probes re-check soon.
-	for _, m := range provider.Models {
-		rs := r.states.route(provider.Name, m.ID, key)
-		rs.recordFailure(r.now(), time.Minute, "probe_failed", "health probe failed: "+result.Error)
-	}
-	r.noteAttemptFailure(provider.Name, "", "probe_failed", result.Error, 99)
+	return kr
 }

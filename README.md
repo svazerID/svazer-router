@@ -301,8 +301,10 @@ Anthropic providers are skipped — no embeddings API).
 ## Health probes
 
 `server.health_probe_seconds: 300` enables scheduled probes of every
-provider's `/models` endpoint. A failing probe cools the provider's
-routes briefly, shows in the dashboard, and can fire the alert webhook —
+provider's `/models` endpoint, once per API key. A failing key is
+disabled (401/403/402) or cooled per route while healthy keys keep the
+provider usable; per-key results show in the dashboard. Probe failures
+count toward the alert threshold like real attempts —
 so sickness is visible before a real request discovers it. Off by
 default. Quota/free-tier/sign-up error walls are classified
 `quota_exhausted` with a 15-minute cooldown and fallback, whatever HTTP
@@ -323,10 +325,11 @@ count `usageMetadata` when present, else an estimate of ~4 chars/token.
 ## Alerts
 
 Set `alerts.webhook_url` (or use the dashboard) and the router POSTs one
-`provider_down` alert after `min_consecutive_failures` (default 3) failed
-attempts on a provider, then one `provider_recovered` when it succeeds
-again — never a stream of repeats; `cooldown_minutes` (default 60) spaces
-outages. Formats: `generic` JSON, `discord` (`{"content": ...}`), and
+`provider_down` alert after a route (provider+model) fails
+`min_consecutive_failures` (default 3) attempts in a row — one failure
+never alerts — then one `provider_recovered` when that route succeeds
+again. Anti-spam is per route: `cooldown_minutes` (default 60) spaces
+outages of the same route, other routes alert independently. Formats: `generic` JSON, `discord` (`{"content": ...}`), and
 `telegram` (`{"chat_id": ..., "text": ...}` to your bot's sendMessage URL).
 Payloads carry provider/model/reason only, never keys or prompts.
 
