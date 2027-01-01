@@ -1,0 +1,2254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Svazer Router — dashboard</title>
+<meta name="description" content="Svazer Router admin dashboard: providers, combos, usage, API keys, and request logs.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/favicon.svg">
+<meta property="og:title" content="Svazer Router">
+<meta property="og:description" content="One endpoint. Every model. Zero dead ends.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="/dashboard">
+<meta property="og:image" content="/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Svazer Router">
+<meta name="twitter:description" content="One endpoint. Every model. Zero dead ends.">
+<meta name="twitter:image" content="/og.png">
+<style nonce="__NONCE__">
+:root{
+  --bg:#000;--panel:#0a0a0a;--panel2:#141414;--line:#262626;--line2:#3a3a3a;
+  --text:#fafafa;--muted:#a8a8a8;--faint:#8f8f8f;--bad:#ff3b30;--edge:#737373;
+  --dur-1:140ms;--dur-2:260ms;--dur-3:520ms;
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --pad:clamp(18px,4vw,56px);
+}
+*{box-sizing:border-box;margin:0;padding:0;border-radius:0}
+html{background:var(--bg);scrollbar-color:#3a3a3a #000}
+body{background:var(--bg);color:var(--text);
+  font:400 15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden}
+::selection{background:#fafafa;color:#000}
+:focus-visible{outline:2px solid #fafafa;outline-offset:3px}
+a{color:inherit}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.num{font-variant-numeric:tabular-nums}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea{font:inherit;color:var(--text);background:var(--panel2);
+  border:1px solid var(--faint);padding:12px 14px;min-height:48px;width:100%;
+  caret-color:#fafafa}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
+input:focus,textarea:focus{outline:2px solid #fafafa;outline-offset:1px;border-color:#fafafa}
+textarea{min-height:96px;resize:vertical}
+label{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:8px}
+.hint{color:var(--faint);font-size:13px;margin-top:6px}
+.sub{display:block;color:var(--faint);font-size:12.5px;margin-top:2px;word-break:break-all}
+
+/* ---------- buttons / tags ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:48px;padding:10px 22px;border:1px solid var(--edge);background:var(--panel2);
+  color:var(--text);white-space:nowrap;flex:none;
+  font-weight:700;letter-spacing:-.01em;text-decoration:none;
+  transition:background var(--dur-1) var(--ease-out),color var(--dur-1) var(--ease-out)}
+.btn:hover{border-color:var(--text);background:#1f1f1f}
+.btn.primary{background:var(--text);color:#000;border-color:var(--text)}
+.btn.primary:hover{opacity:.82}
+.btn.small{min-height:48px;padding:8px 18px;font-size:14px;min-width:96px}
+.btn.danger{color:var(--bad);border-color:var(--bad);background:#2a0f0d}
+.btn.danger:hover{border-color:var(--bad);background:#3a1410}
+.btn:disabled{opacity:.65;cursor:wait}
+.pg-send{width:52px;height:52px;min-height:52px;padding:0;font-size:22px;font-weight:900;flex:none}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;
+  border:1px solid var(--edge);background:var(--panel2);color:var(--muted);
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;
+  letter-spacing:.05em;white-space:nowrap}
+.pill.ok{color:var(--text);border-color:var(--text)}
+.pill.warn{background:var(--text);color:#000;border-color:var(--text);font-weight:700}
+.pill.bad{color:var(--bad);border-color:var(--bad);font-weight:700}
+.badge{display:inline-flex;align-items:center;gap:9px;padding:10px 14px;min-height:44px;
+  border:1px solid var(--edge);background:var(--panel2);font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:12px;letter-spacing:.04em;color:var(--muted)}
+.badge .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.badge.ok{color:var(--text);border-color:var(--text)}
+.badge.ok .dot{background:var(--text)}
+.badge.warn{background:var(--text);color:#000;border-color:var(--text);font-weight:700}
+.badge.warn .dot{background:#000}
+.badge.bad{color:var(--bad);border-color:var(--bad);font-weight:700}
+.badge.bad .dot{background:var(--bad)}
+
+/* ---------- login ---------- */
+#login-view{position:relative;min-height:100svh;display:flex;flex-direction:column;
+  justify-content:center;padding:84px var(--pad) 28px;overflow:hidden}
+.login-top{position:absolute;inset:0 0 auto 0;display:flex;align-items:center;gap:12px;
+  padding:0 var(--pad);height:58px;border-bottom:1px solid var(--line);
+  font-weight:800;letter-spacing:-.02em}
+.login-top img{width:36px;height:36px;object-fit:cover;mix-blend-mode:screen;display:block}
+.login-top .mono{margin-left:auto;font-size:11px;letter-spacing:.12em;color:var(--faint);
+  text-transform:uppercase;font-weight:400}
+h1.mega{font-weight:900;line-height:.86;letter-spacing:-.035em;text-transform:uppercase;
+  font-size:clamp(58px,15vw,190px);position:relative;z-index:1}
+h1.mega .outline{display:block;color:var(--faint)}
+@media(max-width:560px){h1.mega{font-size:14.5vw}}
+.login-form{position:relative;z-index:1;margin-top:30px;max-width:520px;width:100%}
+.login-form p{color:var(--muted);margin-bottom:20px;max-width:46ch;font-size:15.5px}
+.login-form input{background:var(--panel2);border:2px solid var(--faint);
+  padding:16px;font-size:18px;color:var(--text);caret-color:#fafafa;min-height:58px}
+.login-form input::placeholder{color:var(--muted);opacity:1}
+.login-form input:focus{outline:2px solid #fafafa;outline-offset:2px;border-color:#fafafa}
+.login-form input[aria-invalid="true"]{border-color:var(--bad)}
+#login-error{color:var(--bad);margin:14px 0 0;font-weight:700;border:1px solid var(--bad);
+  padding:12px 14px;background:rgba(255,59,48,.08)}
+.login-btn{width:100%;min-height:58px;margin-top:16px;background:var(--text);color:#000;
+  font-size:18px;font-weight:900;letter-spacing:.01em;display:flex;align-items:center;
+  justify-content:center;gap:12px;border:2px solid var(--text);cursor:pointer;
+  transition:opacity var(--dur-1) var(--ease-out)}
+.login-btn:hover{opacity:.85}
+.login-btn:disabled{opacity:.55;cursor:wait}
+.login-note{color:var(--faint);font-size:13px;margin-top:14px}
+.login-meta{position:relative;z-index:1;margin-top:40px;border-top:1px solid var(--line);
+  display:flex;flex-wrap:wrap;gap:8px 36px;padding:16px 0 22px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--faint)}
+.login-meta b{color:var(--text);font-weight:600}
+
+/* ---------- app shell ---------- */
+#app-view{min-height:100svh}
+#topbar{display:none}
+#scrim{display:none}
+#sidebar{border-right:1px solid var(--line);padding:22px 0 26px;background:#050505;
+  display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:264px;z-index:70;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:11px;padding:0 22px 22px;
+  border-bottom:1px solid var(--line);font-weight:800;letter-spacing:-.02em;
+  text-decoration:none;white-space:nowrap}
+.brand img{width:38px;height:38px;object-fit:cover;mix-blend-mode:screen;display:block;flex:none}
+.brand .slash{color:var(--faint);font-weight:400}
+#nav{display:flex;flex-direction:column;margin-top:14px}
+#nav button{display:flex;align-items:baseline;gap:14px;text-align:left;
+  padding:13px 22px;min-height:48px;color:var(--muted);font-weight:650;
+  border-left:3px solid transparent;
+  transition:color var(--dur-1) var(--ease-out),background var(--dur-1) var(--ease-out)}
+#nav button .no{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--muted)}
+#nav button:hover{color:var(--text);background:var(--panel2)}
+#nav button[aria-current="page"]{color:var(--text);border-left-color:var(--text);background:#1c1c1c}
+#nav button[aria-current="page"] .no{color:var(--text)}
+#nav .count{margin-left:auto;font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:11.5px;color:var(--muted);border:1px solid var(--edge);background:var(--panel2);padding:1px 8px}
+.side-foot{margin-top:auto;padding:20px 22px 0;border-top:1px solid var(--line);
+  display:flex;flex-direction:column;gap:13px}
+.side-foot .badge{align-self:stretch;max-width:100%}
+.meta-line{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:var(--faint)}
+.toggle{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+.toggle input{appearance:none;width:44px;height:24px;min-height:24px;flex:none;
+  border:1px solid var(--edge);background:var(--panel2);position:relative;cursor:pointer;padding:0}
+.toggle input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;
+  background:var(--muted);transition:transform var(--dur-2) var(--ease-out),background var(--dur-1)}
+.toggle input:checked{border-color:var(--text);background:var(--text)}
+.toggle input:checked::after{transform:translateX(20px);background:#000}
+.side-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.side-actions .btn{width:100%;padding:8px 6px}
+#main{padding:34px var(--pad) 70px;min-width:0;max-width:1240px;margin-left:264px}
+.banner{border:1px solid var(--edge);background:var(--panel2);border-left:3px solid var(--text);
+  padding:14px 18px;margin-bottom:26px;color:var(--muted)}
+.banner.ok{color:var(--text)}
+.banner.warn{background:var(--text);color:#000;border-color:var(--text);font-weight:650}
+.banner.bad{color:var(--bad);border-color:var(--bad);border-left-color:var(--bad);font-weight:650}
+
+/* ---------- page heads / sections ---------- */
+.page{display:none}
+.page.active{display:block;animation:rise var(--dur-3) var(--ease-out)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.page-header{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;
+  border-top:2px solid var(--text);padding-top:16px;margin-bottom:8px}
+.page-header>div{flex:1;min-width:0}
+.sec-num{flex:none;align-self:flex-start;padding-top:6px;font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:clamp(28px,4.5vw,48px);font-weight:700;line-height:1;
+  color:var(--faint)}
+.page-header h1{font-size:clamp(38px,7vw,76px);font-weight:900;line-height:.92;
+  letter-spacing:-.03em;text-transform:uppercase;outline:none}
+.page-header p{color:var(--muted);max-width:58ch;margin-top:10px}
+.page-header .head-side{margin-left:auto;display:flex;align-items:center;gap:14px;flex:none}
+.panel{border-top:1px solid var(--line);margin-top:38px}
+.panel-head{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;padding:18px 0 4px}
+.panel-head h2{font-size:clamp(20px,3vw,30px);font-weight:850;letter-spacing:-.02em;
+  text-transform:uppercase;line-height:1.05;word-break:break-word}
+.panel-head .hint{margin:0}
+.panel-head .toolbar{margin-left:auto}
+.toolbar{display:inline-flex;align-items:center;gap:10px;flex-wrap:nowrap}
+.toolbar label{margin:0}
+.toolbar .dd{min-width:170px}
+.panel-body{padding:14px 0 6px}
+.empty-note{color:var(--muted);padding:20px 0;max-width:56ch}
+footer{margin-top:64px;border-top:1px solid var(--line);padding-top:18px;
+  color:var(--faint);font-size:13px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+footer img{width:44px;height:44px;object-fit:cover;mix-blend-mode:screen;display:block}
+
+/* ---------- stat strip ---------- */
+.metric-grid{display:grid;grid-template-columns:repeat(4,1fr);
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:26px}
+.metric{padding:22px 20px 20px;border-left:1px solid var(--line);min-width:0}
+.metric:first-child{border-left:0;padding-left:0}
+.metric .label{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.metric .value{font-size:clamp(38px,5.6vw,64px);font-weight:900;line-height:1.02;
+  letter-spacing:-.03em;margin-top:8px;white-space:nowrap}
+.metric .value .of{color:var(--faint);font-size:.55em;font-weight:700}
+.metric .sub{color:var(--muted);font-size:13px;margin-top:6px;word-break:normal}
+.metric.warn .value{color:var(--text)}
+.metric.bad .value{color:var(--bad)}
+
+/* ---------- attention / chain ---------- */
+.attention-item{display:flex;gap:16px;align-items:baseline;padding:16px 4px;
+  border-bottom:1px solid var(--line)}
+.attention-item .grow{flex:1;min-width:0}
+.attention-item .sub{color:var(--faint)}
+.all-clear{padding:20px 4px;font-size:clamp(19px,3vw,27px);font-weight:800;letter-spacing:-.02em}
+.strategy-note{color:var(--muted);padding:8px 0 4px;max-width:62ch}
+.chain{list-style:none;border-top:1px solid var(--line);margin-top:12px}
+.chain li{display:flex;align-items:baseline;gap:18px;padding:16px 4px;
+  border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chain .n{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;font-weight:700;
+  color:var(--faint);min-width:34px}
+.chain .route{font-size:clamp(17px,2.6vw,24px);font-weight:750;letter-spacing:-.01em;word-break:break-all}
+.chain .meta{margin-left:auto;display:inline-flex;gap:12px;align-items:center;color:var(--muted)}
+
+/* ---------- tables ---------- */
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;min-width:640px}
+table.compact{min-width:440px}
+th{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;font-weight:600;
+  letter-spacing:.11em;text-transform:uppercase;color:var(--faint);text-align:left;
+  padding:14px 16px 10px 0;border-bottom:1px solid var(--edge);white-space:nowrap}
+td{padding:15px 16px 15px 0;border-bottom:1px solid var(--line);
+  vertical-align:baseline;min-width:0}
+tbody tr{transition:background var(--dur-1) var(--ease-out)}
+tbody tr:hover{background:var(--panel)}
+td{white-space:nowrap}
+td .sub{white-space:normal;word-break:break-all}
+.fallback{font-weight:800}
+.near{font-weight:800}
+.bar{height:6px;background:#5c5c5c;margin-top:8px;min-width:90px}
+.bar i{display:block;height:100%;background:var(--text)}
+.bar.warn i{background:var(--text)}
+.bar.bad i{background:var(--bad)}
+.meter-cell{min-width:130px}
+
+/* ---------- chart ---------- */
+.chart-toggle{display:inline-flex;border:1px solid var(--edge);background:var(--panel2)}
+.chart-toggle button{padding:10px 20px;min-height:48px;color:var(--text);font-weight:700;flex:1;white-space:nowrap;border-left:1px solid var(--edge)}
+.chart-toggle button:first-child{border-left:0}
+.chart-toggle button[aria-pressed="true"]{background:var(--text);color:#000}
+.chart-box{position:relative;margin-top:14px;border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);padding:18px 0 8px}
+.chart-box svg{display:block;width:100%;height:auto}
+.chart-tip{position:absolute;pointer-events:none;background:var(--text);color:#000;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;font-weight:700;
+  padding:6px 10px;white-space:nowrap;transform:translate(-50%,-130%)}
+.chart-legend{display:flex;gap:26px;flex-wrap:wrap;padding-top:10px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:var(--faint)}
+
+
+/* ---------- custom dropdown (native select banned) ---------- */
+.dd{position:relative;width:100%}
+.dd-btn{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;
+  padding:12px 14px;background:var(--panel2);border:1px solid var(--faint);
+  color:var(--text);text-align:left;font-weight:600}
+.dd-btn:hover{border-color:var(--text)}
+.dd-btn:focus-visible{outline:2px solid #fafafa;outline-offset:1px;border-color:#fafafa}
+.dd-btn .dd-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd-btn .dd-chev{flex:none;font-size:13px;color:var(--muted);transition:transform var(--dur-1) var(--ease-out)}
+.dd-btn[aria-expanded="true"] .dd-chev{transform:rotate(180deg)}
+.dd-panel{position:fixed;z-index:200;background:#101010;border:1px solid var(--faint);
+  max-height:min(320px,62svh);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.85)}
+.dd-opt{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;
+  padding:12px 14px;text-align:left;color:var(--muted);
+  border-bottom:1px solid var(--line);font-weight:600;word-break:break-all}
+.dd-opt:last-child{border-bottom:0}
+.dd-opt .dd-mark{flex:none;width:18px;text-align:center;color:var(--text);font-weight:900}
+.dd-opt:hover,.dd-opt.active{background:var(--panel2);color:var(--text)}
+.dd-opt[aria-selected="true"]{color:var(--text)}
+.dd-empty{padding:14px;color:var(--faint)}
+
+/* ---------- playground chat / forms / modal ---------- */
+.chat-toolbar{display:flex;gap:14px;align-items:end;flex-wrap:wrap;margin-bottom:18px}
+.chat-toolbar .field{flex:1 1 260px}
+.chat-thread{display:flex;flex-direction:column;gap:18px;min-height:300px;
+  border-top:2px solid var(--text);padding:24px 0}
+.chat-empty{margin:auto;text-align:center;max-width:44ch;padding:30px 0}
+.chat-empty h2{font-size:clamp(24px,5vw,38px);letter-spacing:-.02em;line-height:1.1}
+.chat-empty p{color:var(--muted);margin:12px 0 20px}
+.chat-chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.chat-chip{border:1px solid var(--edge);background:var(--panel2);color:var(--text);
+  min-height:48px;padding:10px 16px;font-weight:650}
+.chat-chip:hover{border-color:var(--text);background:#1f1f1f}
+.msg{display:flex;flex-direction:column;max-width:88%}
+.msg.user{align-self:flex-end;align-items:flex-end}
+.msg.assistant,.msg.error{align-self:flex-start;align-items:flex-start;width:100%;max-width:100%}
+.bubble{white-space:pre-wrap;word-break:break-word;line-height:1.55}
+.msg.user .bubble{background:var(--text);color:#000;padding:13px 17px;font-weight:600}
+.msg.assistant .bubble{font-size:16.5px;padding:2px 0}
+.msg.error .bubble{border:1px solid var(--bad);background:#2a0f0d;color:#ffb3ab;padding:13px 17px}
+.msg-meta{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;
+  color:var(--faint);margin-top:7px}
+/* rendered markdown in assistant answers (DOM-built, never raw HTML) */
+.bubble.md{white-space:normal;min-width:0;width:100%}
+.md p{margin:0 0 12px}.md p:last-child{margin-bottom:0}
+.md h3{font-size:21px;line-height:1.25;margin:18px 0 10px;letter-spacing:-.01em}
+.md h4{font-size:18px;line-height:1.3;margin:16px 0 8px}
+.md h5,.md h6{font-size:16px;line-height:1.35;margin:14px 0 8px}
+.md h3:first-child,.md h4:first-child,.md h5:first-child{margin-top:0}
+.md ul,.md ol{margin:0 0 12px;padding-left:24px}
+.md li{margin:4px 0}.md li::marker{color:var(--muted)}
+.md blockquote{border-left:3px solid var(--text);background:var(--panel2);
+  padding:10px 14px;margin:0 0 12px;color:var(--text)}
+.md blockquote p:last-child{margin-bottom:0}
+.md hr{border:0;border-top:1px solid var(--edge);margin:16px 0}
+.md a{color:var(--text);text-decoration:underline;text-underline-offset:3px;
+  word-break:break-all}
+.md code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em;
+  background:var(--panel2);border:1px solid var(--edge);padding:1px 6px;
+  word-break:break-word}
+.md-code{border:1px solid var(--edge);background:#0d0d0d;margin:0 0 12px;min-width:0}
+.md-code-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  border-bottom:1px solid var(--edge);background:var(--panel2);padding:4px 4px 4px 14px}
+.md-code-lang{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.md-copy{min-height:44px;padding:8px 16px;border:1px solid var(--edge);
+  background:var(--panel);color:var(--text);font-weight:700}
+.md-copy:hover{border-color:var(--text);background:#1f1f1f}
+.md-code pre{overflow-x:auto;padding:14px;margin:0}
+.md-code pre code{background:none;border:0;padding:0;font-size:13.5px;
+  line-height:1.55;white-space:pre;color:var(--text)}
+.md-table-wrap{overflow-x:auto;border:1px solid var(--edge);margin:0 0 12px}
+.md table{border-collapse:collapse;width:100%;min-width:0;table-layout:fixed;font-size:14.5px}
+.md th,.md td{padding:10px 12px;text-align:left;vertical-align:top;
+  border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.md th{background:var(--panel2);color:var(--text);font-weight:800;
+  border-bottom:1px solid var(--edge)}
+.md tr:last-child td{border-bottom:0}
+.typing{display:inline-flex;gap:6px;padding:8px 0;align-items:center}
+.typing i{width:9px;height:9px;border-radius:50%;background:var(--muted);
+  animation:typing 1.1s infinite}
+.typing i:nth-child(2){animation-delay:.18s}.typing i:nth-child(3){animation-delay:.36s}
+@keyframes typing{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+.composer{position:sticky;bottom:0;background:var(--bg);padding:14px 0 8px;
+  border-top:1px solid var(--line2)}
+.composer-box{display:flex;gap:12px;align-items:flex-end;border:1px solid var(--faint);
+  background:var(--panel2);padding:10px}
+.composer-box:focus-within{outline:2px solid #fafafa;outline-offset:1px;border-color:#fafafa}
+.composer-box textarea{flex:1;border:0;background:transparent;min-height:48px;
+  max-height:168px;padding:12px 6px;resize:none}
+.composer-box textarea:focus{outline:none}
+.chat-note{color:var(--faint);font-size:12.5px;margin-top:10px}
+@media(max-width:560px){.msg{max-width:94%}.msg.assistant,.msg.error{max-width:100%}}
+.form-error{color:var(--bad);font-weight:650;margin-top:14px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.form-grid .full{grid-column:1/-1}
+.field{min-width:0}
+.check-list{border:1px solid var(--edge);background:var(--panel);max-height:220px;overflow:auto}
+.check-list label{display:flex;align-items:center;gap:12px;padding:11px 14px;margin:0;
+  border-bottom:1px solid var(--line);cursor:pointer;text-transform:none;
+  letter-spacing:0;font-size:14px;color:var(--text);min-height:44px}
+.check-list input{appearance:none;width:22px;height:22px;min-height:22px;flex:none;
+  border:2px solid var(--edge);background:var(--panel2);cursor:pointer;padding:0;
+  display:inline-flex;align-items:center;justify-content:center}
+.check-list input:checked{background:var(--text);border-color:var(--text)}
+.check-list input:checked::after{content:"\2713";color:#000;font-size:15px;font-weight:900;line-height:1}
+.model-row{border:1px solid var(--edge);background:var(--panel);padding:14px;margin-bottom:12px;
+  display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.model-row .full{grid-column:1/-1}
+.model-row label{margin-bottom:6px}
+.chain-row{display:grid;grid-template-columns:1fr 96px 96px auto;gap:12px;
+  align-items:end;padding:12px 0;border-bottom:1px solid var(--line)}
+.row-btns{display:inline-flex;gap:6px}
+.icon-btn{width:48px;height:48px;flex:none;border:1px solid var(--edge);background:var(--panel2);color:var(--text);font-size:18px;display:inline-flex;align-items:center;justify-content:center}
+.icon-btn:hover{border-color:var(--text)}
+.key-once{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;
+  border:1px solid var(--edge);padding:16px;margin-top:16px;word-break:break-all;
+  background:var(--panel)}
+.modal-overlay{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.78);
+  display:flex;align-items:center;justify-content:center;padding:18px}
+.modal-card{background:#0d0d0d;border:1px solid var(--edge);width:100%;max-width:520px;
+  max-height:92svh;overflow:auto;padding:30px 28px 26px;
+  animation:rise var(--dur-2) var(--ease-out)}
+.modal-card.wide{max-width:760px}
+.modal-card h2{font-size:clamp(26px,5vw,40px);font-weight:900;letter-spacing:-.025em;
+  text-transform:uppercase;line-height:1;margin-bottom:20px}
+.modal-card>p{color:var(--muted)}
+.modal-actions{display:flex;gap:12px;flex-wrap:nowrap;margin-top:28px;
+  border-top:1px solid var(--line);padding-top:20px}
+.modal-actions .btn{flex:1;min-height:52px}
+.modal-actions .auto{margin-left:0}
+
+/* ---------- skeleton ---------- */
+.skeleton{margin-top:26px}
+.sk-a{height:74px}.sk-b{height:130px;margin-top:26px}.sk-c{height:220px;margin-top:26px}
+.sk{background:var(--panel2);border:1px solid var(--edge);position:relative;overflow:hidden}
+.sk::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(100deg,transparent 30%,#333 50%,transparent 70%);
+  animation:shimmer 1.4s infinite}
+@keyframes shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+/* ---------- responsive ---------- */
+@media(max-width:900px){
+  #topbar{display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:65;
+    height:60px;padding:0 var(--pad);background:rgba(0,0,0,.92);
+    border-bottom:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  #menu-btn{width:48px;height:48px;flex:none;border:1px solid var(--edge);background:var(--panel2);
+    display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+  #menu-btn i{display:block;width:20px;height:2px;background:var(--text)}
+  #topbar .brand{padding:0;border-bottom:0}
+  #topbar .brand img{width:32px;height:32px}
+  #sidebar{width:min(300px,86vw);transform:translateX(-102%);
+    transition:transform var(--dur-2) var(--ease-out);z-index:90}
+  #sidebar.open{transform:none}
+  #scrim{display:block;position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.72);
+    opacity:0;pointer-events:none;transition:opacity var(--dur-2) var(--ease-out)}
+  #scrim.show{opacity:1;pointer-events:auto}
+  #main{margin-left:0;padding-top:26px}
+  .page-header .head-side{margin-left:0;width:100%}
+  .page-header .head-side .btn{flex:1}
+  .page-header .head-side .badge{flex:1;justify-content:center;text-align:center}
+  .panel-head .toolbar{margin-left:0;width:100%}
+  .panel-head .toolbar .btn{flex:1}
+  .chart-toggle{width:100%}
+  .toolbar.filters{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:8px 12px}
+  .toolbar.filters label{grid-row:1}
+  .toolbar.filters .dd{width:100%;min-width:0}
+  .metric-grid{grid-template-columns:1fr 1fr}
+  .metric{border-left:0;padding-left:0;border-top:1px solid var(--line)}
+  .metric:nth-child(-n+2){border-top:0}
+  .metric:nth-child(even){border-left:1px solid var(--line);padding-left:18px}
+  .form-grid{grid-template-columns:1fr}
+  .model-row{grid-template-columns:1fr}
+  .chain-row{grid-template-columns:1fr 78px 78px}
+  .row-btns{grid-column:1/-1}
+  .row-btns .icon-btn{flex:1}
+  .modal-actions{flex-direction:column-reverse}
+  .modal-actions .btn{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  .typing i{animation:none;opacity:.7}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+<div id="login-view">
+  <div class="login-top"><img src="/logo.jpg" alt="svazer logo">
+    <span>svazer <span class="slash">/</span> router</span>
+    <span class="mono">admin</span></div>
+  <h1 class="mega">Svazer<span class="outline">Router</span></h1>
+  <form class="login-form" id="login-form">
+    <p>Enter the admin key from your config (<span class="mono">auth.admin_key</span>).</p>
+    <label for="admin-key">Admin key</label>
+    <input id="admin-key" name="admin-key" type="password" autocomplete="current-password"
+      aria-describedby="login-error" placeholder="Paste your admin key">
+    <p id="login-error" role="alert" hidden></p>
+    <button class="login-btn" id="login-btn" type="submit"><span id="login-btn-text">Log in</span><span aria-hidden="true">→</span></button>
+    <p class="login-note">Saved in this browser until you log out — no need to log in again after leaving. Sent only to this router.</p>
+  </form>
+  <div class="login-meta">
+    <span><b>POST</b> /v1/chat/completions</span>
+    <span>model <b>combo:utama</b></span>
+    <span>self-hosted · MIT</span>
+  </div>
+</div>
+
+<div id="app-view" hidden>
+  <header id="topbar">
+    <button id="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar"><i></i><i></i><i></i></button>
+    <a class="brand" href="/"><img src="/logo.jpg" alt="svazer logo">
+      <span>svazer <span class="slash">/</span> router</span></a>
+  </header>
+  <div id="scrim" hidden></div>
+  <aside id="sidebar" aria-label="Sidebar">
+    <a class="brand" href="/"><img src="/logo.jpg" alt="svazer logo">
+      <span>svazer <span class="slash">/</span> router</span></a>
+    <nav id="nav" aria-label="Dashboard sections">
+      <button type="button" data-page="overview" aria-current="page"><span class="no">01</span>Overview</button>
+      <button type="button" data-page="playground"><span class="no">02</span>Playground</button>
+      <button type="button" data-page="providers"><span class="no">03</span>Providers</button>
+      <button type="button" data-page="combos"><span class="no">04</span>Combos</button>
+      <button type="button" data-page="usage"><span class="no">05</span>Usage</button>
+      <button type="button" data-page="keys"><span class="no">06</span>API Keys</button>
+      <button type="button" data-page="logs"><span class="no">07</span>Request Logs<span class="count num" id="log-count">0</span></button>
+    </nav>
+    <div class="side-foot">
+      <span class="badge" id="health-badge"><span class="dot"></span><span>Loading</span></span>
+      <span class="meta-line num" id="updated">not updated yet</span>
+      <span class="meta-line num" id="version-line"></span>
+      <label class="toggle"><input type="checkbox" id="auto-refresh" checked> Auto-refresh 5s</label>
+      <div class="side-actions">
+        <button class="btn small" id="reload-btn" type="button">Reload config</button>
+        <button class="btn small" id="logout-btn" type="button">Log out</button>
+      </div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="banner" class="banner" role="status" hidden></div>
+
+    <div id="skeleton" class="skeleton" aria-hidden="true" hidden>
+      <div class="sk sk-a"></div>
+      <div class="sk sk-b"></div>
+      <div class="sk sk-c"></div>
+    </div>
+
+    <div id="empty-view" hidden>
+      <div class="page-header"><span class="sec-num">00</span><div>
+        <h1>Nothing configured</h1>
+        <p>This router has no providers or combos in its config, so there is
+           nothing to route. Add a provider and a combo, then reload the config.</p>
+      </div></div>
+      <div class="panel"><div class="panel-body">
+        <p class="empty-note">1. Add a provider with <span class="mono">base_url</span> and models.<br>
+        2. Add a combo chain, for example <span class="mono">combo:utama</span>.<br>
+        3. Press <strong>Reload config</strong>.</p>
+      </div></div>
+    </div>
+
+    <section class="page" id="page-overview" aria-labelledby="h-overview">
+      <div class="page-header"><span class="sec-num">01</span><div>
+        <h1 id="h-overview" tabindex="-1">Overview</h1>
+        <p>Is the router healthy, and which route needs attention?</p>
+      </div><div class="head-side"><span class="badge" id="overview-badge"><span class="dot"></span><span>Loading</span></span></div></div>
+      <div class="metric-grid" id="metrics"></div>
+      <div class="panel" id="attention-panel">
+        <div class="panel-head"><h2>Attention</h2><span class="hint">action first</span></div>
+        <div id="attention-body"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Provider health</h2></div>
+        <div class="table-wrap" id="health-table"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Recent requests</h2><span class="hint">latest 5</span></div>
+        <div class="table-wrap" id="recent-table"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-playground" aria-labelledby="h-playground">
+      <div class="page-header"><span class="sec-num">02</span><div>
+        <h1 id="h-playground" tabindex="-1">Playground</h1>
+        <p>Chat through the real routing path — fallback, cooldowns, and key rotation included.</p>
+      </div></div>
+      <div class="chat-toolbar">
+        <div class="field">
+          <label id="pg-model-label">Model or combo</label>
+          <div id="pg-model"></div>
+        </div>
+        <button class="btn" id="pg-new" type="button">New chat</button>
+      </div>
+      <div class="chat-thread" id="pg-thread" aria-live="polite">
+        <div class="chat-empty" id="pg-empty">
+          <h2>Ask the router anything.</h2>
+          <p>Every answer shows which provider actually served it, how many attempts it took, and how long it waited.</p>
+          <div class="chat-chips">
+            <button class="chat-chip" type="button" data-prompt="Say hello in one short sentence.">Say hello</button>
+            <button class="chat-chip" type="button" data-prompt="Explain LLM fallback routing in two sentences.">Explain fallback</button>
+            <button class="chat-chip" type="button" data-prompt="Write a haiku about rate limits.">Haiku about 429</button>
+          </div>
+        </div>
+      </div>
+      <div class="composer">
+        <div class="composer-box">
+          <label class="sr-only" for="pg-message">Message</label>
+          <textarea id="pg-message" rows="1" placeholder="Message the router…"></textarea>
+          <button class="btn primary pg-send" id="pg-send" type="button" aria-label="Send message">↑</button>
+        </div>
+        <p class="chat-note">Enter to send · Shift+Enter for a new line. History lives only in this tab — nothing is stored on the server.</p>
+      </div>
+    </section>
+
+    <section class="page" id="page-providers" aria-labelledby="h-providers">
+      <div class="page-header"><span class="sec-num">03</span><div>
+        <h1 id="h-providers" tabindex="-1">Providers</h1>
+        <p>Routes, keys, and quota per provider. Key values are never shown.</p>
+      </div><div class="head-side"><button class="btn primary" id="provider-add" type="button">Add provider</button></div></div>
+      <div class="panel">
+        <div class="panel-head"><h2>All providers</h2></div>
+        <div class="table-wrap" id="provider-table"></div>
+      </div>
+      <div id="provider-details"></div>
+    </section>
+
+    <section class="page" id="page-combos" aria-labelledby="h-combos">
+      <div class="page-header"><span class="sec-num">04</span><div>
+        <h1 id="h-combos" tabindex="-1">Combos</h1>
+        <p>Virtual models and the fallback chain behind each one.</p>
+      </div><div class="head-side"><button class="btn primary" id="combo-add" type="button">Create combo</button></div></div>
+      <div id="combo-list"></div>
+    </section>
+
+    <section class="page" id="page-usage" aria-labelledby="h-usage">
+      <div class="page-header"><span class="sec-num">05</span><div>
+        <h1 id="h-usage" tabindex="-1">Usage</h1>
+        <p>Aggregated counts only, persisted beside the config. Tokens are what providers reported — 0 when a provider reports none.</p>
+      </div></div>
+      <div class="metric-grid" id="usage-metrics"></div>
+      <div class="panel">
+        <div class="panel-head"><h2>Per hour</h2><span class="hint">last 24 hours, UTC</span>
+          <div class="toolbar chart-toggle" role="group" aria-label="Chart metric">
+            <button type="button" id="chart-requests" aria-pressed="true">Requests</button>
+            <button type="button" id="chart-tokens" aria-pressed="false">Tokens</button>
+          </div>
+        </div>
+        <div class="chart-box" id="usage-chart" role="img"
+          aria-label="Area chart of usage per hour for the last 24 hours"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>By provider</h2></div>
+        <div class="table-wrap" id="usage-provider"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>By model</h2></div>
+        <div class="table-wrap" id="usage-model"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>By combo</h2></div>
+        <div class="table-wrap" id="usage-combo"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-keys" aria-labelledby="h-keys">
+      <div class="page-header"><span class="sec-num">06</span><div>
+        <h1 id="h-keys" tabindex="-1">API Keys</h1>
+        <p>Client keys for <span class="mono">/v1</span>. Values are shown once at creation, then only as a masked tail.</p>
+      </div><div class="head-side"><button class="btn primary" id="key-add" type="button">Create key</button></div></div>
+      <div class="panel">
+        <div class="panel-head"><h2>All keys</h2></div>
+        <div class="table-wrap" id="keys-table"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-logs" aria-labelledby="h-logs">
+      <div class="page-header"><span class="sec-num">07</span><div>
+        <h1 id="h-logs" tabindex="-1">Request Logs</h1>
+        <p>Last 100 finished requests, newest first, kept in memory only.
+           Prompts, responses, and keys are never stored. Auth rejections
+           and unknown models are not recorded.</p>
+      </div></div>
+      <div class="panel">
+        <div class="panel-head"><h2>Requests</h2>
+          <div class="toolbar filters">
+            <label id="filter-provider-label">Provider</label>
+            <div id="filter-provider"></div>
+            <label id="filter-status-label">Status</label>
+            <div id="filter-status"></div>
+          </div>
+        </div>
+        <div class="table-wrap" id="logs-table"></div>
+      </div>
+    </section>
+
+    <footer><img src="/logo.jpg" alt="svazer logo">
+      <span>Numbers come from <span class="mono">GET /admin/status</span> on this router.
+      Key values are never shown, and request logs store no prompt or response content.</span></footer>
+  </main>
+</div>
+
+<p class="sr-only" aria-live="polite" id="live"></p>
+
+<div class="modal-overlay" id="reload-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true"
+       aria-labelledby="reload-modal-title" aria-describedby="reload-modal-desc">
+    <h2 id="reload-modal-title">Reload config?</h2>
+    <p id="reload-modal-desc">The config file is read again now. A broken config is
+       rejected and the current one keeps serving.</p>
+    <div class="modal-actions">
+      <button class="btn" id="reload-cancel" type="button">Cancel</button>
+      <button class="btn primary auto" id="reload-confirm" type="button">Reload</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-root" hidden></div>
+
+<script nonce="__NONCE__">
+
+"use strict";
+const $ = id => document.getElementById(id);
+const KEY_NAME = "svazer-router-admin-key";
+let adminKey = localStorage.getItem(KEY_NAME) || "";
+if (!adminKey) { // migrate key saved by older versions in session storage
+  adminKey = sessionStorage.getItem(KEY_NAME) || "";
+  if (adminKey) localStorage.setItem(KEY_NAME, adminKey);
+}
+sessionStorage.removeItem(KEY_NAME);
+let lastData = null, adminData = null, lastSig = "", lastGoodAt = null, receivedAt = 0;
+let activePage = "overview", refreshTimer = null, tickTimer = null, loading = false;
+let lastHealthText = "";
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+function fmt(n) { return Number(n || 0).toLocaleString("en-US"); }
+function pct(ok, total) { return total > 0 ? Math.round(100 * ok / total) : null; }
+function latencyText(ms) {
+  if (!ms || ms <= 0) return "—";
+  return ms < 1 ? "<1 ms" : Math.round(ms) + " ms";
+}
+function agoText(ts) {
+  const s = Math.max(0, Math.floor((Date.now() - new Date(ts).getTime()) / 1000));
+  if (s < 60) return s + "s ago";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  return Math.floor(s / 3600) + "h ago";
+}
+function announce(text) { $("live").textContent = text; }
+function showBanner(kind, text) {
+  const b = $("banner");
+  if (!text) { b.hidden = true; return; }
+  b.className = "banner " + kind; b.textContent = text; b.hidden = false;
+}
+
+/* ---------- public model names (never provider/model) ---------- */
+function publicNameOf(providerName, model) {
+  return (model && model.alias) || (model && model.id) || "";
+}
+function publicForRoute(providerName, modelId) {
+  const admin = adminData ? adminData.providers.find(p => p.name === providerName) : null;
+  const m = admin ? (admin.models || []).find(x => x.id === modelId) : null;
+  return m ? publicNameOf(providerName, m) : modelId;
+}
+/* Map any written route (legacy provider/model, alias, bare id) to the
+   public name shown to the user. */
+function publicDisplay(written) {
+  for (const p of (adminData ? adminData.providers : []))
+    for (const m of p.models || []) {
+      const pub = publicNameOf(p.name, m);
+      if (written === pub || written === p.name + "/" + m.id) return pub;
+    }
+  return written;
+}
+
+/* ---------- derived data ---------- */
+function derive(data) {
+  const providers = data.providers || [], combos = data.combos || {};
+  const logs = data.recent_requests || [];
+  const routeMap = new Map();
+  let routes = 0, cooling = 0, attempts = 0, okAttempts = 0, tokens = 0, slowest = 0;
+  for (const p of providers) for (const r of p.routes || []) {
+    routeMap.set(p.name + "/" + r.model, { provider: p, route: r });
+    routeMap.set(r.model, { provider: p, route: r });
+    routeMap.set(publicForRoute(p.name, r.model), { provider: p, route: r });
+    routes++; if (r.cooldown_remaining_seconds > 0) cooling++;
+    attempts += (r.successes || 0) + (r.failures || 0);
+    okAttempts += r.successes || 0; tokens += r.total_tokens || 0;
+    if (r.ewma_latency_ms > slowest) slowest = r.ewma_latency_ms;
+  }
+  const health = providers.map(p => {
+    const rs = p.routes || [], ks = p.keys || [];
+    const ready = rs.filter(r => !(r.cooldown_remaining_seconds > 0)).length;
+    const disabled = ks.filter(k => k.disabled).length;
+    let status = "ready";
+    if (rs.length && ready === 0) status = "down";
+    else if (ready < rs.length || disabled > 0) status = "degraded";
+    const measured = rs.filter(r => r.ewma_latency_ms > 0);
+    const avg = measured.length ? measured.reduce((a, r) => a + r.ewma_latency_ms, 0) / measured.length : 0;
+    const ok = rs.reduce((a, r) => a + (r.successes || 0), 0);
+    const all = rs.reduce((a, r) => a + (r.successes || 0) + (r.failures || 0), 0);
+    return { p, ready, total: rs.length, disabled, status, avg, okPct: pct(ok, all) };
+  });
+  return { providers, combos, logs, routeMap, routes, cooling, attempts, okAttempts, tokens, slowest, health };
+}
+function healthSummary(d) {
+  if (d.routes === 0) return { kind: "", text: "No routes configured" };
+  if (d.cooling === 0) return { kind: "ok", text: "Healthy — all routes accepting traffic" };
+  if (d.cooling >= d.routes) return { kind: "bad", text: "Down — every route is cooling down" };
+  return { kind: "warn", text: "Degraded — " + d.cooling + " route" + (d.cooling > 1 ? "s" : "") + " cooling down" };
+}
+function setBadge(node, kind, text) {
+  node.className = "badge" + (kind ? " " + kind : "");
+  node.textContent = "";
+  node.append(el("span", "dot"), el("span", null, text));
+}
+function pill(kind, text) { return el("span", "pill" + (kind ? " " + kind : ""), text); }
+function statusPill(status) {
+  return pill(status === "ready" ? "ok" : status === "degraded" ? "warn" : "bad", status);
+}
+function bar(pctValue, kind) {
+  const b = el("div", "bar" + (kind ? " " + kind : ""));
+  const fill = el("i");
+  fill.style.width = Math.max(0, Math.min(100, pctValue)) + "%";
+  b.append(fill); return b;
+}
+function table(headers, rows, emptyText, compact) {
+  if (!rows.length) return el("p", "empty-note", emptyText);
+  const t = el("table", compact ? "compact" : ""), thead = el("thead"), htr = el("tr");
+  for (const h of headers) htr.append(el("th", null, h));
+  thead.append(htr); t.append(thead);
+  const tbody = el("tbody");
+  for (const cells of rows) {
+    const tr = el("tr");
+    for (const c of cells) {
+      const td = el("td");
+      if (c instanceof Node) td.append(c); else td.textContent = String(c);
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  t.append(tbody); return t;
+}
+function coolSpan(seconds) {
+  const s = el("span", "num");
+  s.dataset.coolBase = String(seconds);
+  s.textContent = Math.ceil(seconds) + "s";
+  return s;
+}
+
+/* ---------- renderers ---------- */
+function metric(kind, label, valueNode, sub) {
+  const m = el("div", "metric" + (kind ? " " + kind : ""));
+  m.append(el("div", "label", label));
+  const v = el("div", "value num"); v.append(valueNode); m.append(v);
+  m.append(el("div", "sub", sub));
+  return m;
+}
+function renderOverview(d) {
+  const ready = d.routes - d.cooling;
+  const okPct = pct(d.okAttempts, d.attempts);
+  const readyVal = el("span");
+  readyVal.append(document.createTextNode(String(ready)));
+  readyVal.append(el("span", "of", " / " + d.routes));
+  const metrics = $("metrics"); metrics.textContent = "";
+  metrics.append(
+    metric(d.cooling ? "warn" : "", "Routes ready", readyVal,
+      d.cooling ? d.cooling + " cooling down" : "all accepting traffic"),
+    metric(okPct !== null && okPct < 90 ? "warn" : "ok", "Route attempts",
+      document.createTextNode(fmt(d.attempts)),
+      okPct === null ? "no attempts yet" : okPct + "% succeeded · " + fmt(d.okAttempts) + " ok"),
+    metric("", "Tokens", document.createTextNode(fmt(d.tokens)), "all routes, since start"),
+    metric("", "Providers", document.createTextNode(fmt(d.providers.length)),
+      Object.keys(d.combos).length + " combos configured"));
+
+  // Attention: action first.
+  const body = $("attention-body"); body.textContent = "";
+  const items = [];
+  for (const p of d.providers) {
+    for (const r of p.routes || []) if (r.cooldown_remaining_seconds > 0) {
+      const row = el("div", "attention-item");
+      row.append(pill("warn", "cooling"));
+      const grow = el("span", "grow");
+      grow.append(el("strong", "mono", publicForRoute(p.name, r.model)),
+        document.createTextNode(" is cooling down, back in "));
+      grow.append(coolSpan(r.cooldown_remaining_seconds));
+      if (r.last_error) grow.append(el("span", "sub", r.last_error));
+      row.append(grow); items.push(row);
+    }
+    for (const k of p.keys || []) {
+      if (k.disabled) {
+        const row = el("div", "attention-item");
+        row.append(pill("bad", "key disabled"));
+        row.append(el("span", "grow", p.name + " key #" + k.index +
+          " is disabled (auth failure). Fix the key in config, then reload."));
+        items.push(row);
+      }
+      const quotas = [["RPM", k.rpm_window, p.rpm_limit], ["concurrency", k.in_flight, p.concurrency_limit]];
+      for (const [name, used, limit] of quotas) {
+        if (limit > 0 && used / limit >= 0.8) {
+          const row = el("div", "attention-item");
+          row.append(pill("warn", "near limit"));
+          row.append(el("span", "grow", p.name + " key #" + k.index + " " + name +
+            " quota at " + used + "/" + limit + " (" + Math.round(100 * used / limit) + "%)."));
+          items.push(row);
+        }
+      }
+    }
+  }
+  if (items.length) {
+    const wrap = el("div", "panel-body");
+    for (const i of items) wrap.append(i);
+    body.append(wrap);
+  } else {
+    body.append(el("div", "all-clear", "✓ All routes accepting traffic"));
+  }
+
+  const ht = $("health-table"); ht.textContent = "";
+  ht.append(table(["Provider", "Status", "Routes ready", "OK", "Avg latency"],
+    d.health.map(h => {
+      const name = el("span");
+      name.append(el("strong", null, h.p.name), el("span", "sub mono", h.p.base_url));
+      return [name, statusPill(h.status), h.ready + " / " + h.total,
+        h.okPct === null ? "—" : h.okPct + "%", latencyText(h.avg)];
+    }), "No providers configured."));
+
+  const rt = $("recent-table"); rt.textContent = "";
+  rt.append(requestTable(d.logs.slice(0, 5), "No requests yet. Send a chat completion and it will show up here."));
+}
+function requestTable(logs, emptyText) {
+  return table(["Status", "Model", "Answered by", "Attempts", "Latency", "Tokens", "When"],
+    logs.map(log => {
+      const status = log.status_code === 499
+        ? pill("warn", "aborted 499")
+        : pill(log.status === "ok" ? "ok" : "bad", log.status + " " + log.status_code);
+      const answered = log.provider
+        ? el("span", "mono", log.provider + " · " +
+            publicForRoute(log.provider, log.upstream_model || ""))
+        : "—";
+      const attempts = el("span", "num" + (log.attempts > 1 ? " fallback" : ""),
+        log.attempts + (log.attempts > 1 ? " (fallback)" : ""));
+      const when = el("span", "num", agoText(log.timestamp));
+      when.dataset.ts = log.timestamp;
+      when.title = new Date(log.timestamp).toLocaleString();
+      const model = el("span");
+      model.append(el("span", "mono", log.model));
+      const meta = [];
+      if (log.stream) meta.push("stream");
+      if (log.request_id) meta.push("#" + String(log.request_id).slice(0, 8));
+      if (meta.length) model.append(el("span", "sub", meta.join(" · ")));
+      return [status, model, answered, attempts, latencyText(log.latency_ms),
+        log.tokens ? fmt(log.tokens) : "—", when];
+    }), emptyText);
+}
+function strategyNote(strategy) {
+  if (strategy === "round_robin")
+    return "Round robin: the starting point rotates each request, then falls through in order.";
+  if (strategy === "weighted")
+    return "Weighted: order is picked by weight each request; on failure it falls through to the next route.";
+  return "Priority: tried top to bottom; the first route that answers wins.";
+}
+function renderCombos(d) {
+  const list = $("combo-list"); list.textContent = "";
+  const adminCombos = adminData ? adminData.combos : [];
+  const names = adminCombos.length
+    ? adminCombos.map(c => c.name)
+    : Object.keys(d.combos).sort();
+  if (!names.length) {
+    const panel = el("div", "panel");
+    panel.append(el("p", "empty-note", "No combos yet. Create one with the button above."));
+    list.append(panel); return;
+  }
+  for (const name of names) {
+    const admin = adminCombos.find(c => c.name === name);
+    const combo = admin || d.combos[name];
+    const chainRoutes = (combo.chain || []).map(e => typeof e === "string" ? e : e.route);
+    const panel = el("div", "panel");
+    const head = el("div", "panel-head");
+    head.append(el("h2", "mono", name), pill("", combo.strategy || "priority"));
+    if (admin) {
+      head.append(pill("", admin.source));
+      const actions = el("span", "toolbar");
+      const editBtn = el("button", "btn small", "Edit"); editBtn.type = "button";
+      editBtn.addEventListener("click", () => openComboModal(admin));
+      const delBtn = el("button", "btn small danger", "Delete"); delBtn.type = "button";
+      delBtn.addEventListener("click", () => deleteCombo(admin));
+      actions.append(editBtn, delBtn);
+      head.append(actions);
+    }
+    panel.append(head);
+    const body = el("div", "panel-body");
+    body.append(el("p", "strategy-note", strategyNote(combo.strategy)));
+    const ol = el("ol", "chain");
+    chainRoutes.forEach((route, i) => {
+      const li = el("li");
+      li.append(el("span", "n num", i + 1), el("span", "route mono", publicDisplay(route)));
+      const meta = el("span", "meta");
+      const hit = d.routeMap.get(route);
+      if (!hit) meta.append(pill("bad", "unknown route"));
+      else if (hit.route.cooldown_remaining_seconds > 0) {
+        meta.append(pill("warn", "cooling"));
+        const s = el("span"); s.append(document.createTextNode("back in "));
+        s.append(coolSpan(hit.route.cooldown_remaining_seconds)); meta.append(s);
+      } else meta.append(pill("ok", "ready"));
+      if (hit && hit.route.ewma_latency_ms > 0)
+        meta.append(el("span", "num", latencyText(hit.route.ewma_latency_ms)));
+      li.append(meta); ol.append(li);
+    });
+    body.append(ol); panel.append(body); list.append(panel);
+  }
+}
+function quotaCell(used, limit, unit) {
+  const cell = el("div", "meter-cell");
+  if (!(limit > 0)) { cell.append(el("span", "num", used + " " + unit + " · unlimited")); return cell; }
+  const ratio = used / limit;
+  const label = el("span", "num" + (ratio >= 0.8 ? " near" : ""),
+    used + " / " + limit + " " + unit + (ratio >= 0.8 ? " · near limit" : ""));
+  cell.append(label, bar(ratio * 100, ratio >= 1 ? "bad" : ratio >= 0.8 ? "warn" : ""));
+  return cell;
+}
+function renderProviders(d) {
+  const pt = $("provider-table"); pt.textContent = "";
+  pt.append(table(["Provider", "Status", "Keys"],
+    d.health.map(h => {
+      const name = el("span");
+      name.append(el("strong", null, h.p.name), el("span", "sub mono", h.p.base_url));
+      const limits = [];
+      limits.push(h.ready + "/" + h.total + " routes ready");
+      limits.push(h.p.rpm_limit > 0 ? h.p.rpm_limit + " rpm/key" : "rpm unlimited");
+      name.append(el("span", "sub", limits.join(" · ")));
+      const admin = adminData ? adminData.providers.find(p => p.name === h.p.name) : null;
+      const keys = admin
+        ? admin.key_count + (admin.keys_masked.length ? " · " + admin.keys_masked.join(" ") : "")
+        : (h.p.keys || []).length;
+      return [name, statusPill(h.status), keys];
+    }), "No providers yet. Add one with the button above.", true));
+
+  const details = $("provider-details"); details.textContent = "";
+  for (const p of d.providers) {
+    const panel = el("div", "panel");
+    const head = el("div", "panel-head");
+    const title = el("h2"); title.append(document.createTextNode(p.name + " "));
+    title.append(el("span", "hint mono", p.base_url));
+    head.append(title);
+    const admin = adminData ? adminData.providers.find(x => x.name === p.name) : null;
+    if (admin) {
+      head.append(pill("", admin.source));
+      const actions = el("span", "toolbar");
+      const editBtn = el("button", "btn small", "Edit"); editBtn.type = "button";
+      editBtn.addEventListener("click", () => openProviderModal(admin));
+      const delBtn = el("button", "btn small danger", "Delete"); delBtn.type = "button";
+      delBtn.addEventListener("click", () => deleteProvider(admin));
+      actions.append(editBtn, delBtn);
+      head.append(actions);
+    }
+    panel.append(head);
+
+    const routeWrap = el("div", "table-wrap");
+    routeWrap.append(table(["Route", "State", "Success", "Latency", "Tokens", "Last error"],
+      (p.routes || []).map(r => {
+        const state = r.cooldown_remaining_seconds > 0
+          ? (() => { const s = el("span"); s.append(pill("warn", "cooling"),
+              document.createTextNode(" ")); s.append(coolSpan(r.cooldown_remaining_seconds)); return s; })()
+          : pill("ok", "ready");
+        const total = (r.successes || 0) + (r.failures || 0);
+        const okPct = pct(r.successes || 0, total);
+        const success = el("div", "meter-cell");
+        if (okPct === null) success.append(el("span", null, "no attempts"));
+        else {
+          success.append(el("span", "num", okPct + "% ok (" + fmt(r.successes) + "/" + fmt(total) + ")"));
+          success.append(bar(okPct, okPct >= 90 ? "" : okPct >= 50 ? "warn" : "bad"));
+        }
+        const latency = el("div", "meter-cell");
+        latency.append(el("span", "num", latencyText(r.ewma_latency_ms)));
+        if (r.ewma_latency_ms > 0 && d.slowest > 0)
+          latency.append(bar(100 * r.ewma_latency_ms / d.slowest, ""));
+        const routeCell = el("span");
+        const adminModel = admin ? (admin.models || []).find(m => m.id === r.model) : null;
+        if (adminModel && adminModel.alias) {
+          routeCell.append(el("strong", null, adminModel.alias),
+            el("span", "sub mono", r.model));
+        } else routeCell.append(el("span", "mono", r.model));
+        return [routeCell, state, success, latency,
+          fmt(r.total_tokens), r.last_error || "—"];
+      }), "No routes for this provider."));
+    panel.append(routeWrap);
+
+    const keyWrap = el("div", "table-wrap");
+    keyWrap.append(table(["Key", "State", "RPM quota", "Concurrency", "OK / failed"],
+      (p.keys || []).map(k => [
+        "#" + k.index,
+        k.disabled ? pill("bad", "disabled") : pill("ok", "active"),
+        quotaCell(k.rpm_window, p.rpm_limit, "rpm"),
+        quotaCell(k.in_flight, p.concurrency_limit, "in flight"),
+        fmt(k.successes) + " / " + fmt(k.failures)
+      ]), "No keys (anonymous local provider)."));
+    panel.append(keyWrap);
+    details.append(panel);
+  }
+}
+function renderLogs(d) {
+  const names = [...new Set(d.logs.map(l => l.provider).filter(Boolean))].sort();
+  filterProviderDD.setOptions(
+    [{ value: "", label: "All providers" }, ...names], false);
+  if (!names.includes(filterProviderDD.value)) filterProviderDD.value = "";
+  const status = filterStatusDD.value;
+  const filtered = d.logs.filter(l =>
+    (!filterProviderDD.value || l.provider === filterProviderDD.value) &&
+    (!status || l.status === status));
+  const wrap = $("logs-table"); wrap.textContent = "";
+  wrap.append(requestTable(filtered,
+    d.logs.length ? "No requests match this filter." :
+      "No requests yet. Send a chat completion and it will show up here."));
+}
+function render(data) {
+  const d = derive(data);
+  const summary = healthSummary(d);
+  document.documentElement.dataset.health = summary.kind || "none";
+  setBadge($("health-badge"), summary.kind, summary.text);
+  setBadge($("overview-badge"), summary.kind, summary.text);
+  if (summary.text !== lastHealthText) { lastHealthText = summary.text; announce(summary.text); }
+  $("log-count").textContent = String(d.logs.length);
+  $("version-line").textContent =
+    (data.version ? "version " + data.version : "") +
+    (data.uptime_seconds != null ? " · up " + Math.floor(data.uptime_seconds / 60) + "m" : "");
+  const empty = d.providers.length === 0 && Object.keys(d.combos).length === 0;
+  $("empty-view").hidden = !empty;
+  for (const page of ["overview", "playground", "providers", "combos", "usage", "keys", "logs"])
+    $("page-" + page).classList.toggle("active", !empty && page === activePage);
+  if (!empty) {
+    renderOverview(d); renderCombos(d); renderProviders(d); renderLogs(d);
+    renderUsage(); renderKeys(); renderPlaygroundModels(d);
+  }
+  paintTicks();
+}
+
+/* ---------- ticking (cooldown + relative time) ---------- */
+function paintTicks() {
+  const elapsed = receivedAt ? (Date.now() - receivedAt) / 1000 : 0;
+  document.querySelectorAll("[data-cool-base]").forEach(node => {
+    const left = Math.max(0, Number(node.dataset.coolBase) - elapsed);
+    node.textContent = Math.ceil(left) + "s";
+  });
+  document.querySelectorAll("[data-ts]").forEach(node => {
+    node.textContent = agoText(node.dataset.ts);
+  });
+}
+
+/* ---------- data loading ---------- */
+function signature(data) {
+  const clone = JSON.parse(JSON.stringify(data));
+  delete clone.uptime_seconds;
+  for (const p of clone.providers || []) for (const r of p.routes || [])
+    r.cooldown_remaining_seconds = r.cooldown_remaining_seconds > 0 ? 1 : 0;
+  return JSON.stringify(clone);
+}
+async function api(path, options) {
+  options = options || {};
+  const headers = { "Authorization": "Bearer " + adminKey };
+  if (options.body) headers["Content-Type"] = "application/json";
+  const res = await fetch(path, Object.assign({}, options, { headers }));
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* non-JSON body */ }
+  return { status: res.status, data };
+}
+async function apiCall(path, method, payload) {
+  const { status, data } = await api(path, {
+    method: method || "GET",
+    body: payload === undefined ? undefined : JSON.stringify(payload)
+  });
+  const error = data && data.error && data.error.message
+    ? data.error.message : (status >= 400 ? "Request failed (" + status + ")." : "");
+  return { status, data, error };
+}
+function showLogin(message, invalid) {
+  stopTimers();
+  $("app-view").hidden = true;
+  $("login-view").hidden = false;
+  const err = $("login-error");
+  err.textContent = message || "";
+  err.hidden = !message;
+  $("admin-key").setAttribute("aria-invalid", invalid ? "true" : "false");
+  if (message) announce(message);
+}
+function showApp() {
+  $("login-view").hidden = true;
+  $("app-view").hidden = false;
+  startTimers();
+}
+async function load(isRefresh) {
+  if (loading || !adminKey) return;
+  loading = true;
+  try {
+    const { status, data } = await api("/admin/status");
+    if (status === 200) {
+      const [providers, combos, usage, keys] = await Promise.all([
+        api("/admin/providers"), api("/admin/combos"),
+        api("/admin/usage"), api("/admin/keys")]);
+      if (providers.status === 200 && combos.status === 200 &&
+          usage.status === 200 && keys.status === 200) {
+        adminData = { providers: providers.data.providers || [],
+          combos: combos.data.combos || [], usage: usage.data,
+          keys: keys.data.keys || [] };
+      }
+    }
+    if (status === 401) {
+      localStorage.removeItem(KEY_NAME); adminKey = ""; lastData = null; adminData = null;
+      showLogin("That admin key was rejected (401). Check auth.admin_key in your config and try again.", true);
+      return;
+    }
+    if (status === 404) {
+      showLogin("Admin endpoints are disabled: no auth.admin_key is set in the config, so /admin/status does not exist.", false);
+      return;
+    }
+    if (status !== 200 || !data) throw new Error("status " + status);
+    const first = !lastData;
+    lastData = data; lastGoodAt = new Date(); receivedAt = Date.now();
+    localStorage.setItem(KEY_NAME, adminKey);
+    $("skeleton").hidden = true;
+    showApp();
+    showBanner("", "");
+    $("updated").textContent = "updated " + lastGoodAt.toLocaleTimeString();
+    const sig = signature(data) + JSON.stringify(adminData);
+    if (first || sig !== lastSig) { lastSig = sig; render(data); }
+    else paintTicks();
+    if (first) $("h-" + activePage).focus({ preventScroll: true });
+  } catch (e) {
+    if (lastData && isRefresh) {
+      showBanner("warn", "Refresh failed — showing data from " +
+        (lastGoodAt ? lastGoodAt.toLocaleTimeString() : "earlier") + ". Retrying automatically.");
+    } else if (!lastData) {
+      showLogin("Could not reach this router. Check that it is running, then try again.", false);
+    }
+  } finally { loading = false; }
+}
+function startTimers() {
+  stopTimers();
+  tickTimer = setInterval(paintTicks, 1000);
+  if ($("auto-refresh").checked)
+    refreshTimer = setInterval(() => load(true), 5000);
+}
+function stopTimers() {
+  if (refreshTimer) clearInterval(refreshTimer);
+  if (tickTimer) clearInterval(tickTimer);
+  refreshTimer = tickTimer = null;
+}
+
+
+
+/* ---------- custom dropdown (native select is banned, like native dialogs) ---------- */
+let openDropdown = null;
+function makeDropdown(opts) {
+  opts = opts || {};
+  let options = (opts.options || []).map(o =>
+    typeof o === "string" ? { value: o, label: o } : o);
+  let value = opts.value != null ? opts.value
+    : (options.length ? options[0].value : "");
+  const root = el("div", "dd");
+  const btn = el("button", "dd-btn");
+  btn.type = "button";
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  if (opts.ariaLabel) btn.setAttribute("aria-label", opts.ariaLabel);
+  if (opts.labelledBy) btn.setAttribute("aria-labelledby", opts.labelledBy);
+  const valSpan = el("span", "dd-val");
+  const chev = el("span", "dd-chev", "▾");
+  chev.setAttribute("aria-hidden", "true");
+  btn.append(valSpan, chev);
+  root.append(btn);
+  let panel = null, activeIdx = -1;
+
+  function labelOf(v) {
+    const o = options.find(o => o.value === v);
+    return o ? o.label : (opts.placeholder || "—");
+  }
+  function paint() { valSpan.textContent = labelOf(value); }
+  function close(refocus) {
+    if (!panel) return;
+    panel.remove(); panel = null; activeIdx = -1;
+    btn.setAttribute("aria-expanded", "false");
+    if (openDropdown === api) openDropdown = null;
+    document.removeEventListener("pointerdown", onOutside, true);
+    window.removeEventListener("resize", onResize);
+    if (refocus) btn.focus();
+  }
+  function onResize() { close(false); }
+  function onOutside(ev) {
+    if (panel && !panel.contains(ev.target) && !root.contains(ev.target)) close(false);
+  }
+  function choose(idx) {
+    if (idx < 0 || idx >= options.length) return;
+    const changed = options[idx].value !== value;
+    value = options[idx].value; paint(); close(true);
+    if (changed && opts.onChange) opts.onChange(value);
+  }
+  function setActive(idx) {
+    if (!panel) return;
+    const items = [...panel.querySelectorAll(".dd-opt")];
+    if (!items.length) return;
+    activeIdx = Math.max(0, Math.min(items.length - 1, idx));
+    items.forEach((n, i) => n.classList.toggle("active", i === activeIdx));
+    items[activeIdx].scrollIntoView({ block: "nearest" });
+  }
+  function open() {
+    if (panel) { close(true); return; }
+    if (openDropdown) openDropdown.close(false);
+    panel = el("div", "dd-panel");
+    panel.setAttribute("role", "listbox");
+    if (opts.ariaLabel) panel.setAttribute("aria-label", opts.ariaLabel);
+    if (!options.length) panel.append(el("p", "dd-empty", "No options."));
+    options.forEach((o, i) => {
+      const item = el("button", "dd-opt");
+      item.type = "button";
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", o.value === value ? "true" : "false");
+      const mark = el("span", "dd-mark", o.value === value ? "✓" : "");
+      mark.setAttribute("aria-hidden", "true");
+      item.append(mark, el("span", null, o.label));
+      item.addEventListener("click", () => choose(i));
+      item.addEventListener("pointerenter", () => setActive(i));
+      panel.append(item);
+    });
+    document.body.append(panel);
+    const r = btn.getBoundingClientRect();
+    const width = Math.max(r.width, 200);
+    panel.style.width = Math.min(width, window.innerWidth - 16) + "px";
+    panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) + "px";
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    if (below < 180 && above > below) {
+      panel.style.maxHeight = Math.min(320, above) + "px";
+      panel.style.top = Math.max(8, r.top - panel.offsetHeight - 6) + "px";
+    } else {
+      panel.style.maxHeight = Math.min(320, Math.max(120, below)) + "px";
+      panel.style.top = (r.bottom + 6) + "px";
+    }
+    btn.setAttribute("aria-expanded", "true");
+    openDropdown = api;
+    document.addEventListener("pointerdown", onOutside, true);
+    window.addEventListener("resize", onResize);
+    setActive(Math.max(0, options.findIndex(o => o.value === value)));
+  }
+  btn.addEventListener("click", open);
+  btn.addEventListener("keydown", ev => {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      if (!panel) open();
+      else setActive(activeIdx + (ev.key === "ArrowDown" ? 1 : -1));
+    } else if (panel && (ev.key === "Enter" || ev.key === " ")) {
+      ev.preventDefault(); choose(activeIdx);
+    } else if (panel && ev.key === "Home") { ev.preventDefault(); setActive(0); }
+    else if (panel && ev.key === "End") { ev.preventDefault(); setActive(options.length - 1); }
+    else if (panel && ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close(true); }
+    else if (panel && ev.key === "Tab") { close(false); }
+  });
+  const api = {
+    root, button: btn, close,
+    get value() { return value; },
+    set value(v) { value = v; paint(); },
+    setOptions(next, keepValue) {
+      options = next.map(o => typeof o === "string" ? { value: o, label: o } : o);
+      if (!options.some(o => o.value === value))
+        value = keepValue && options.length ? options[0].value : value;
+      if (!options.length) value = "";
+      paint();
+    }
+  };
+  root._dropdown = api;
+  paint();
+  return api;
+}
+document.addEventListener("scroll", () => { if (openDropdown) openDropdown.close(false); }, true);
+
+/* ---------- generic in-app modal (native dialogs are banned) ---------- */
+let modalOpen = false;
+function openModal(title, bodyNode, actions) {
+  const root = $("modal-root");
+  const opener = document.activeElement;
+  root.textContent = "";
+  const card = el("div", "modal-card wide");
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  const heading = el("h2", null, title);
+  heading.id = "modal-title";
+  card.setAttribute("aria-labelledby", "modal-title");
+  card.append(heading, bodyNode);
+  const bar = el("div", "modal-actions");
+  const buttons = [];
+  for (const action of actions) {
+    const btn = el("button", "btn" + (action.primary ? " primary auto" : "") +
+      (action.danger ? " danger" : ""), action.label);
+    btn.type = "button";
+    btn.addEventListener("click", () => action.onClick(close, btn));
+    buttons.push(btn); bar.append(btn);
+  }
+  card.append(bar);
+  root.append(card);
+  root.hidden = false;
+  modalOpen = true;
+  function focusables() {
+    return [...card.querySelectorAll("button,input,textarea,[tabindex]")]
+      .filter(n => !n.disabled && n.offsetParent !== null);
+  }
+  function onKey(ev) {
+    if (ev.key === "Escape") { ev.preventDefault(); close(); }
+    else if (ev.key === "Tab") {
+      const items = focusables();
+      if (!items.length) return;
+      const idx = items.indexOf(document.activeElement);
+      ev.preventDefault();
+      const next = ev.shiftKey
+        ? items[(idx <= 0 ? items.length : idx) - 1]
+        : items[(idx + 1) % items.length];
+      next.focus();
+    }
+  }
+  function onOverlay(ev) { if (ev.target === root) close(); }
+  function close() {
+    root.hidden = true; root.textContent = ""; modalOpen = false;
+    document.removeEventListener("keydown", onKey, true);
+    root.removeEventListener("click", onOverlay);
+    if (opener && opener.focus) opener.focus();
+  }
+  document.addEventListener("keydown", onKey, true);
+  root.addEventListener("click", onOverlay);
+  const first = card.querySelector("input,textarea,.dd-btn") || buttons[0];
+  if (first) first.focus();
+  return close;
+}
+function confirmModal(title, text, confirmLabel, onConfirm) {
+  const body = el("p", null, text);
+  openModal(title, body, [
+    { label: "Cancel", onClick: close => close() },
+    { label: confirmLabel, primary: true, onClick: async (close, btn) => {
+        btn.disabled = true;
+        const ok = await onConfirm();
+        if (ok !== false) close(); else btn.disabled = false;
+      } }
+  ]);
+}
+function field(labelText, input, hint, full) {
+  const wrap = el("div", "field" + (full ? " full" : ""));
+  const id = "f-" + Math.random().toString(36).slice(2, 9);
+  const label = el("label", null, labelText);
+  if (input._dropdown) {
+    label.id = id + "-label";
+    input._dropdown.button.id = id;
+    input._dropdown.button.setAttribute("aria-labelledby", label.id);
+  } else {
+    input.id = id;
+    label.htmlFor = id;
+  }
+  wrap.append(label, input);
+  if (hint) wrap.append(el("p", "hint", hint));
+  return wrap;
+}
+function textInput(value, placeholder, type) {
+  const input = el("input");
+  input.type = type || "text";
+  input.value = value || "";
+  if (placeholder) input.placeholder = placeholder;
+  input.autocomplete = "off";
+  return input;
+}
+function numberInput(value) {
+  const input = textInput(value ? String(value) : "", "0", "number");
+  input.min = "0"; input.step = "any";
+  return input;
+}
+async function refreshNow() { lastSig = ""; await load(true); }
+
+/* ---------- providers ---------- */
+function openProviderModal(existing) {
+  const isEdit = !!existing;
+  const form = el("div", "form-grid");
+  const name = textInput(existing ? existing.name : "", "openai");
+  const baseURL = textInput(existing ? existing.base_url : "", "https://api.example.com/v1");
+  const keys = el("textarea");
+  keys.placeholder = isEdit ? "Leave empty to keep current keys" : "One API key per line";
+  keys.autocomplete = "off";
+  const modelRows = el("div");
+  function addModelRow(model) {
+    model = model || {};
+    const row = el("div", "model-row");
+    const idInput = textInput(model.id || "", "model-id");
+    idInput.setAttribute("aria-label", "Model id");
+    const aliasInput = textInput(model.alias || "", "alias (optional)");
+    aliasInput.setAttribute("aria-label", "Model alias");
+    const capsInput = textInput((model.capabilities || []).join(","), "vision,tools,json");
+    capsInput.setAttribute("aria-label", "Capabilities");
+    const removeBtn = el("button", "btn small danger", "Remove model");
+    removeBtn.type = "button";
+    removeBtn.addEventListener("click", () => row.remove());
+    const idField = el("div"); idField.append(el("label", null, "Model id"), idInput);
+    const aliasField = el("div"); aliasField.append(el("label", null, "Alias"), aliasInput);
+    const capsField = el("div", "full");
+    capsField.append(el("label", null, "Capabilities (comma separated)"), capsInput);
+    const removeWrap = el("div", "full"); removeWrap.append(removeBtn);
+    row.append(idField, aliasField, capsField, removeWrap);
+    row._inputs = { idInput, aliasInput, capsInput };
+    modelRows.append(row);
+    return row;
+  }
+  function collectModels() {
+    const models = [];
+    modelRows.querySelectorAll(".model-row").forEach(row => {
+      const id = row._inputs.idInput.value.trim();
+      if (!id) return;
+      const model = { id };
+      const alias = row._inputs.aliasInput.value.trim();
+      if (alias) model.alias = alias;
+      const caps = row._inputs.capsInput.value.split(",").map(c => c.trim()).filter(Boolean);
+      if (caps.length) model.capabilities = caps;
+      models.push(model);
+    });
+    return models;
+  }
+  for (const m of (existing ? existing.models || [] : [])) addModelRow(m);
+  if (!existing) addModelRow(null);
+  const addModelBtn = el("button", "btn small", "Add model");
+  addModelBtn.type = "button";
+  addModelBtn.addEventListener("click", () => addModelRow(null));
+  const rpm = numberInput(existing ? existing.rpm : 0);
+  const concurrent = numberInput(existing ? existing.max_concurrent : 0);
+  const timeout = numberInput(existing ? existing.timeout_seconds : 0);
+  const weight = numberInput(existing ? existing.weight : 0);
+  const importedWrap = el("div", "field full");
+  importedWrap.hidden = true;
+  const importedLabel = el("label", null, "Imported models — check to include");
+  const importedList = el("div", "check-list");
+  importedWrap.append(importedLabel, importedList);
+  const testBtn = el("button", "btn small", "Test & import models");
+  testBtn.type = "button";
+  const testHint = el("p", "hint", "Fetches /models from the base URL server-side using the first key above.");
+  const error = el("p", "form-error"); error.hidden = true; error.setAttribute("role", "alert");
+
+  testBtn.addEventListener("click", async () => {
+    testBtn.disabled = true; error.hidden = true;
+    try {
+      const firstKey = keys.value.split("\n").map(k => k.trim()).filter(Boolean)[0] || "";
+      const { status, data, error: msg } = await apiCall("/admin/providers/test", "POST",
+        { base_url: baseURL.value.trim(), api_key: firstKey });
+      if (status !== 200) throw new Error(msg);
+      importedList.textContent = "";
+      const already = new Set(collectModels().map(m => m.id));
+      for (const id of data.models || []) {
+        const label = el("label");
+        const box = el("input"); box.type = "checkbox"; box.value = id;
+        box.checked = already.has(id);
+        label.append(box, el("span", "mono", id));
+        importedList.append(label);
+      }
+      importedWrap.hidden = !(data.models || []).length;
+      if (!(data.models || []).length) {
+        error.textContent = "Provider answered, but returned no models. Add models manually below.";
+        error.hidden = false;
+      }
+    } catch (e) {
+      error.textContent = e.message; error.hidden = false;
+    } finally { testBtn.disabled = false; }
+  });
+
+  form.append(
+    field("Name", name, isEdit ? "Rename freely — combo chains follow, model names clients call do not change." : "Short id used in routes, e.g. openai."),
+    field("Base URL", baseURL, "OpenAI-compatible base, usually ending in /v1."),
+    field("API keys", keys, isEdit
+      ? "Currently " + existing.key_count + " key(s): " + (existing.keys_masked.join(" ") || "none") +
+        ". Type new keys to replace them; empty keeps them."
+      : "One per line. Stored in the overlay file beside the config (mode 0600), never shown again.", true),
+    (() => { const wrap = el("div", "field full");
+      wrap.append(el("label", null, "Models"),
+        el("p", "hint", "Alias is a unique call name for the model, e.g. deepseek-flash. " +
+          "Clients call the alias, or the bare model id when no alias is set — " +
+          "the provider name is never part of the model name. Public names must " +
+          "be unique; give duplicates an alias to tell them apart."),
+        modelRows, addModelBtn);
+      return wrap; })(),
+    importedWrap,
+    field("RPM limit per key", rpm, "0 = unlimited."),
+    field("Max concurrent per key", concurrent, "0 = unlimited."),
+    field("Timeout seconds", timeout, "0 = default 120."),
+    field("Weight", weight, "For weighted combos. 0 = default 1."));
+  const testRow = el("div", "field full");
+  testRow.append(testBtn, testHint);
+  form.append(testRow, error);
+  error.classList.add("full");
+
+  openModal(isEdit ? "Edit provider" : "Add provider", form, [
+    { label: "Cancel", onClick: close => close() },
+    { label: isEdit ? "Save provider" : "Add provider", primary: true,
+      onClick: async (close, btn) => {
+        const models = collectModels();
+        const seen = new Set(models.map(m => m.id));
+        importedList.querySelectorAll("input:checked").forEach(box => {
+          if (!seen.has(box.value)) models.push({ id: box.value });
+        });
+        const payload = {
+          name: name.value.trim(), base_url: baseURL.value.trim(),
+          api_keys: keys.value.split("\n").map(k => k.trim()).filter(Boolean),
+          models,
+          rpm: Number(rpm.value) || 0,
+          max_concurrent: Number(concurrent.value) || 0,
+          timeout_seconds: Number(timeout.value) || 0,
+          weight: Number(weight.value) || 0
+        };
+        btn.disabled = true; error.hidden = true;
+        try {
+          const { status, error: msg } = isEdit
+            ? await apiCall("/admin/providers/" + encodeURIComponent(existing.name), "PUT", payload)
+            : await apiCall("/admin/providers", "POST", payload);
+          if (status >= 400) throw new Error(msg);
+          close();
+          showBanner("ok", "Provider " + payload.name + " saved.");
+          await refreshNow();
+        } catch (e) {
+          error.textContent = e.message; error.hidden = false; btn.disabled = false;
+        }
+      } }
+  ]);
+}
+function deleteProvider(provider) {
+  confirmModal("Delete provider?",
+    "Provider " + provider.name + " (" + provider.source + ") will be removed from routing. " +
+    "Combos still using it must be edited first — the server will refuse otherwise.",
+    "Delete", async () => {
+      const { status, error } = await apiCall(
+        "/admin/providers/" + encodeURIComponent(provider.name), "DELETE");
+      if (status >= 400) { showBanner("bad", error); announce(error); return false; }
+      showBanner("ok", "Provider " + provider.name + " deleted.");
+      await refreshNow();
+    });
+}
+
+/* ---------- combos ---------- */
+function allRouteOptions() {
+  const options = [];
+  for (const p of (adminData ? adminData.providers : []))
+    for (const m of p.models || []) options.push(publicNameOf(p.name, m));
+  return options.sort();
+}
+function openComboModal(existing) {
+  const isEdit = !!existing;
+  const form = el("div", "form-grid");
+  const name = textInput(existing ? existing.name : "", "combo:utama");
+  const strategy = makeDropdown({
+    options: ["priority", "round_robin", "weighted"],
+    value: existing ? existing.strategy : "priority" });
+  const chainWrap = el("div", "field full");
+  chainWrap.append(el("label", null, "Chain — tried in this order on failure"));
+  const rows = el("div");
+  chainWrap.append(rows);
+  const addBtn = el("button", "btn small", "Add route");
+  addBtn.type = "button";
+  chainWrap.append(addBtn);
+  const error = el("p", "form-error full"); error.hidden = true;
+  error.setAttribute("role", "alert");
+
+  function addRow(entry) {
+    const row = el("div", "chain-row");
+    const select = makeDropdown({
+      options: allRouteOptions(), ariaLabel: "Route",
+      value: entry && entry.route ? publicDisplay(entry.route) : undefined });
+    const priority = numberInput(entry ? entry.priority : rows.children.length);
+    priority.setAttribute("aria-label", "Priority");
+    const weight = numberInput(entry ? entry.weight : 0);
+    weight.setAttribute("aria-label", "Weight");
+    const btns = el("span", "row-btns");
+    const up = el("button", "icon-btn", "↑"); up.type = "button";
+    up.setAttribute("aria-label", "Move up");
+    const down = el("button", "icon-btn", "↓"); down.type = "button";
+    down.setAttribute("aria-label", "Move down");
+    const remove = el("button", "icon-btn", "×"); remove.type = "button";
+    remove.setAttribute("aria-label", "Remove route");
+    up.addEventListener("click", () => {
+      if (row.previousElementSibling) rows.insertBefore(row, row.previousElementSibling);
+    });
+    down.addEventListener("click", () => {
+      if (row.nextElementSibling) rows.insertBefore(row.nextElementSibling, row);
+    });
+    remove.addEventListener("click", () => row.remove());
+    btns.append(up, down, remove);
+    const routeField = el("div", "field");
+    routeField.append(el("label", null, "Route"), select.root);
+    const priField = el("div", "field");
+    priField.append(el("label", null, "Priority"), priority);
+    const weightField = el("div", "field");
+    weightField.append(el("label", null, "Weight"), weight);
+    row.append(routeField, priField, weightField, btns);
+    row._values = () => ({ route: select.value,
+      priority: Number(priority.value) || 0, weight: Number(weight.value) || 0 });
+    rows.append(row);
+  }
+  if (existing && existing.chain && existing.chain.length)
+    existing.chain.forEach(addRow);
+  else addRow(null);
+  addBtn.addEventListener("click", () => addRow(null));
+
+  form.append(
+    field("Name", name, isEdit ? "Rename freely — clients must use the new name after saving." : "Virtual model name clients request, e.g. combo:utama."),
+    field("Strategy", strategy.root, "Priority = order; round_robin rotates the start; weighted picks by weight."),
+    chainWrap, error);
+
+  openModal(isEdit ? "Edit combo" : "Create combo", form, [
+    { label: "Cancel", onClick: close => close() },
+    { label: isEdit ? "Save combo" : "Create combo", primary: true,
+      onClick: async (close, btn) => {
+        const payload = { name: name.value.trim(), strategy: strategy.value,
+          chain: [...rows.children].map(r => r._values()) };
+        btn.disabled = true; error.hidden = true;
+        try {
+          const { status, error: msg } = isEdit
+            ? await apiCall("/admin/combos/" + encodeURIComponent(existing.name), "PUT", payload)
+            : await apiCall("/admin/combos", "POST", payload);
+          if (status >= 400) throw new Error(msg);
+          close();
+          showBanner("ok", "Combo " + payload.name + " saved.");
+          await refreshNow();
+        } catch (e) {
+          error.textContent = e.message; error.hidden = false; btn.disabled = false;
+        }
+      } }
+  ]);
+}
+function deleteCombo(combo) {
+  confirmModal("Delete combo?",
+    "Combo " + combo.name + " (" + combo.source + ") will stop answering. " +
+    "Clients requesting it will get model_not_found.",
+    "Delete", async () => {
+      const { status, error } = await apiCall(
+        "/admin/combos/" + encodeURIComponent(combo.name), "DELETE");
+      if (status >= 400) { showBanner("bad", error); announce(error); return false; }
+      showBanner("ok", "Combo " + combo.name + " deleted.");
+      await refreshNow();
+    });
+}
+
+/* ---------- usage ---------- */
+function usageTable(rows, emptyText) {
+  return table(["Name", "Req", "Success", "Tokens", "Avg"],
+    (rows || []).map(r => [el("span", "mono", publicDisplay(r.name)), fmt(r.requests),
+      r.requests ? Math.round(100 * r.success_rate) + "%" : "—",
+      fmt(r.tokens), latencyText(r.avg_latency_ms)]), emptyText, true);
+}
+
+let usageMetric = "requests";
+function renderUsageChart(hourly) {
+  const box = $("usage-chart"); box.textContent = "";
+  const W = 720, H = 220, P = 30, base = H - 26;
+  const vals = hourly.map(h => usageMetric === "tokens" ? (h.tokens || 0) : (h.requests || 0));
+  const max = Math.max(1, ...vals);
+  const x = i => P + i * (W - 2 * P) / Math.max(1, hourly.length - 1);
+  const y = v => base - (base - 18) * v / max;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  const defs = document.createElementNS(NS, "defs");
+  const grad = document.createElementNS(NS, "linearGradient");
+  grad.setAttribute("id", "usage-grad"); grad.setAttribute("x1", "0"); grad.setAttribute("y1", "0");
+  grad.setAttribute("x2", "0"); grad.setAttribute("y2", "1");
+  for (const [off, op] of [["0", ".34"], ["1", ".02"]]) {
+    const stop = document.createElementNS(NS, "stop");
+    stop.setAttribute("offset", off); stop.setAttribute("stop-color", "#fafafa");
+    stop.setAttribute("stop-opacity", op); grad.append(stop);
+  }
+  const pat = document.createElementNS(NS, "pattern");
+  pat.setAttribute("id", "usage-hatch"); pat.setAttribute("width", "7");
+  pat.setAttribute("height", "7"); pat.setAttribute("patternUnits", "userSpaceOnUse");
+  pat.setAttribute("patternTransform", "rotate(45)");
+  const pl = document.createElementNS(NS, "line");
+  pl.setAttribute("x1", "0"); pl.setAttribute("y1", "0");
+  pl.setAttribute("x2", "0"); pl.setAttribute("y2", "7");
+  pl.setAttribute("stroke", "#fafafa"); pl.setAttribute("stroke-opacity", ".16");
+  pat.append(pl); defs.append(grad, pat); svg.append(defs);
+  for (let g = 0; g <= 3; g++) {
+    const gy = 18 + (base - 18) * g / 3;
+    const line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", P); line.setAttribute("x2", W - P);
+    line.setAttribute("y1", gy); line.setAttribute("y2", gy);
+    line.setAttribute("stroke", "#3a3a3a"); line.setAttribute("stroke-dasharray", "2 5");
+    svg.append(line);
+  }
+  const pts = vals.map((v, i) => x(i).toFixed(1) + "," + y(v).toFixed(1)).join(" ");
+  const area = document.createElementNS(NS, "polygon");
+  area.setAttribute("points", P + "," + base + " " + pts + " " + x(hourly.length - 1) + "," + base);
+  area.setAttribute("fill", "url(#usage-grad)"); svg.append(area);
+  const hatch = document.createElementNS(NS, "polygon");
+  hatch.setAttribute("points", area.getAttribute("points"));
+  hatch.setAttribute("fill", "url(#usage-hatch)"); svg.append(hatch);
+  const line = document.createElementNS(NS, "polyline");
+  line.setAttribute("points", pts); line.setAttribute("fill", "none");
+  line.setAttribute("stroke", "#fafafa"); line.setAttribute("stroke-width", "2");
+  line.setAttribute("stroke-linejoin", "round");
+  svg.append(line);
+  const cross = document.createElementNS(NS, "line");
+  cross.setAttribute("y1", 10); cross.setAttribute("y2", base);
+  cross.setAttribute("stroke", "#8f8f8f"); cross.setAttribute("stroke-dasharray", "3 4");
+  cross.setAttribute("visibility", "hidden"); svg.append(cross);
+  const dot = document.createElementNS(NS, "circle");
+  dot.setAttribute("r", "4.5"); dot.setAttribute("fill", "#000");
+  dot.setAttribute("stroke", "#fafafa"); dot.setAttribute("stroke-width", "2");
+  dot.setAttribute("visibility", "hidden"); svg.append(dot);
+  hourly.forEach((h, i) => {
+    if (i % 6 !== 0 && i !== hourly.length - 1) return;
+    const t = document.createElementNS(NS, "text");
+    t.setAttribute("x", x(i)); t.setAttribute("y", H - 6);
+    t.setAttribute("fill", "#8f8f8f"); t.setAttribute("font-size", "11");
+    t.setAttribute("font-family", "ui-monospace,Menlo,Consolas,monospace");
+    t.setAttribute("text-anchor", i === 0 ? "start" : i === hourly.length - 1 ? "end" : "middle");
+    t.textContent = String(new Date(h.hour).getUTCHours()).padStart(2, "0") + ":00";
+    svg.append(t);
+  });
+  box.append(svg);
+  const tip = el("div", "chart-tip"); tip.hidden = true; box.append(tip);
+  const legend = el("div", "chart-legend");
+  const peak = Math.max(0, ...vals);
+  legend.append(el("span", null, "— " + (usageMetric === "tokens" ? "Tokens" : "Requests") +
+    " · peak " + fmt(peak) + " · hourly, UTC"));
+  box.append(legend);
+  function showAt(clientX) {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !hourly.length) return;
+    const ratio = (clientX - rect.left) / rect.width;
+    const i = Math.max(0, Math.min(hourly.length - 1,
+      Math.round(ratio * (hourly.length - 1))));
+    const h = hourly[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i));
+    cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(vals[i]));
+    dot.setAttribute("visibility", "visible");
+    tip.textContent = String(new Date(h.hour).getUTCHours()).padStart(2, "0") + ":00 · " +
+      fmt(vals[i]) + " " + usageMetric;
+    tip.hidden = false;
+    tip.style.left = (x(i) / W * 100) + "%";
+    tip.style.top = (y(vals[i]) / H * 100) + "%";
+  }
+  svg.addEventListener("pointermove", ev => showAt(ev.clientX));
+  svg.addEventListener("pointerdown", ev => showAt(ev.clientX));
+  svg.addEventListener("pointerleave", () => {
+    tip.hidden = true;
+    cross.setAttribute("visibility", "hidden");
+    dot.setAttribute("visibility", "hidden");
+  });
+}
+function renderUsage() {
+  if (!adminData || !adminData.usage) return;
+  const usage = adminData.usage, t = usage.totals || {};
+  const metrics = $("usage-metrics"); metrics.textContent = "";
+  metrics.append(
+    metric("", "Total requests", document.createTextNode(fmt(t.requests)),
+      fmt(t.ok) + " ok · " + fmt(t.errors) + " errors"),
+    metric("", "Success rate",
+      document.createTextNode(t.requests ? Math.round(100 * t.success_rate) + "%" : "—"),
+      "all recorded requests"),
+    metric("", "Total tokens", document.createTextNode(fmt(t.tokens)),
+      "as reported by providers"),
+    metric("", "Avg latency", document.createTextNode(latencyText(t.avg_latency_ms)),
+      "per finished request"));
+  renderUsageChart(usage.hourly || []);
+  const fill = (id, rows, empty) => {
+    const wrap = $(id); wrap.textContent = ""; wrap.append(usageTable(rows, empty));
+  };
+  fill("usage-provider", usage.by_provider, "No usage recorded yet.");
+  fill("usage-model", usage.by_model, "No usage recorded yet.");
+  fill("usage-combo", usage.by_combo, "No combo requests recorded yet.");
+}
+
+/* ---------- API keys ---------- */
+function renderKeys() {
+  if (!adminData) return;
+  const wrap = $("keys-table"); wrap.textContent = "";
+  wrap.append(table(["Label", "Key", "Source", ""],
+    adminData.keys.map(k => {
+      const actions = el("span", "toolbar");
+      if (k.source === "overlay") {
+        const revoke = el("button", "btn small danger", "Revoke");
+        revoke.type = "button";
+        revoke.addEventListener("click", () => confirmModal("Revoke key?",
+          "Key " + (k.label || k.masked) + " stops working immediately. This cannot be undone.",
+          "Revoke", async () => {
+            const { status, error } = await apiCall(
+              "/admin/keys/" + encodeURIComponent(k.id), "DELETE");
+            if (status >= 400) { showBanner("bad", error); return false; }
+            showBanner("ok", "Key revoked.");
+            await refreshNow();
+          }));
+        actions.append(revoke);
+      } else {
+        actions.append(el("span", "hint", "config"));
+      }
+      const label = el("span");
+      label.append(document.createTextNode(k.label || "—"));
+      if (k.created_at) label.append(el("span", "sub",
+        new Date(k.created_at).toLocaleDateString()));
+      return [label, el("span", "mono", k.masked), k.source, actions];
+    }), "No API keys. Create one above.", true));
+}
+function openKeyModal() {
+  const form = el("div", "form-grid");
+  const label = textInput("", "phone, laptop, bot…");
+  const error = el("p", "form-error full"); error.hidden = true;
+  form.append(field("Label", label, "Optional, so you remember where this key is used.", true), error);
+  openModal("Create API key", form, [
+    { label: "Cancel", onClick: close => close() },
+    { label: "Create key", primary: true, onClick: async (close, btn) => {
+        btn.disabled = true; error.hidden = true;
+        try {
+          const { status, data, error: msg } = await apiCall("/admin/keys", "POST",
+            { label: label.value.trim() });
+          if (status >= 400) throw new Error(msg);
+          close();
+          const body = el("div");
+          body.append(el("p", null,
+            "Copy this key now. It is shown once and cannot be retrieved again."));
+          const keyNode = el("p", "key-once", data.key);
+          body.append(keyNode);
+          openModal("API key created", body, [
+            { label: "Copy key", onClick: async (close2, copyBtn) => {
+                try {
+                  await navigator.clipboard.writeText(data.key);
+                  copyBtn.textContent = "Copied";
+                } catch (e) {
+                  const range = document.createRange();
+                  range.selectNodeContents(keyNode);
+                  const sel = window.getSelection();
+                  sel.removeAllRanges(); sel.addRange(range);
+                  copyBtn.textContent = "Selected — copy it";
+                }
+              } },
+            { label: "Done", primary: true, onClick: async close2 => {
+                close2(); await refreshNow();
+              } }
+          ]);
+        } catch (e) {
+          error.textContent = e.message; error.hidden = false; btn.disabled = false;
+        }
+      } }
+  ]);
+}
+
+/* ---------- playground ---------- */
+function renderPlaygroundModels(d) {
+  const options = [...Object.keys(d.combos).sort(), ...allRouteOptions()];
+  const values = options.map(o => o.value || o);
+  const sig = values.join("\n");
+  if (pgModelDD.root.dataset.sig === sig) return;
+  pgModelDD.root.dataset.sig = sig;
+  const current = pgModelDD.value;
+  pgModelDD.setOptions(options, false);
+  pgModelDD.value = values.includes(current) ? current
+    : (values.length ? values[0] : "");
+}
+const pgHistory = [];
+let pgBusy = false;
+function pgScroll() {
+  const thread = $("pg-thread");
+  thread.scrollIntoView({ block: "end", behavior: "smooth" });
+  window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+}
+/* Safe markdown for assistant answers. Model output is untrusted, so the
+   renderer only ever creates DOM nodes and sets textContent — model text
+   never reaches raw-HTML insertion (there is none in this file). */
+function mdInline(parent, text) {
+  const re = /`([^`\n]+)`|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|(?<![\w])_([^_\n]+)_(?![\w])/g;
+  let last = 0, m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) parent.append(document.createTextNode(text.slice(last, m.index)));
+    if (m[1] !== undefined) parent.append(el("code", "", m[1]));
+    else if (m[2] !== undefined) {
+      const a = el("a"); a.href = m[3]; a.target = "_blank"; a.rel = "noopener noreferrer";
+      mdInline(a, m[2]); parent.append(a);
+    } else if (m[4] !== undefined || m[5] !== undefined) {
+      const b = el("strong"); mdInline(b, m[4] !== undefined ? m[4] : m[5]); parent.append(b);
+    } else {
+      const i = el("em"); mdInline(i, m[6] !== undefined ? m[6] : m[7]); parent.append(i);
+    }
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
+}
+function mdCells(line) {
+  return line.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+}
+function mdIsTableSep(line) {
+  return /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes("-") && line.includes("|");
+}
+function renderMarkdown(text) {
+  const root = el("div", "md");
+  const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
+  let i = 0;
+  const isBlockStart = j => {
+    const l = lines[j];
+    return /^\s*(```|~~~)/.test(l) || /^#{1,6}\s/.test(l) || /^\s*>\s?/.test(l) ||
+      /^\s*[-*+]\s+/.test(l) || /^\s*\d+[.)]\s+/.test(l) ||
+      /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l) ||
+      (l.includes("|") && j + 1 < lines.length && mdIsTableSep(lines[j + 1]));
+  };
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    const fence = line.match(/^\s*(```|~~~)\s*([\w+-]*)\s*$/);
+    if (fence) {
+      const buf = []; i++;
+      while (i < lines.length && !/^\s*(```|~~~)\s*$/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      const codeText = buf.join("\n");
+      const box = el("div", "md-code");
+      const head = el("div", "md-code-head");
+      head.append(el("span", "md-code-lang", fence[2] || "code"));
+      const copy = el("button", "md-copy", "Copy"); copy.type = "button";
+      copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(codeText); }
+        catch (e) {
+          const ta = el("textarea"); ta.value = codeText;
+          ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.append(ta); ta.select();
+          try { document.execCommand("copy"); } catch (e2) {}
+          ta.remove();
+        }
+        copy.textContent = "Copied";
+        setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+      });
+      head.append(copy);
+      const pre = el("pre"); pre.append(el("code", "", codeText));
+      box.append(head, pre); root.append(box);
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      const h = el("h" + Math.min(heading[1].length + 2, 6));
+      mdInline(h, heading[2].trim()); root.append(h); i++;
+      continue;
+    }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { root.append(el("hr")); i++; continue; }
+    if (line.includes("|") && i + 1 < lines.length && mdIsTableSep(lines[i + 1])) {
+      const headCells = mdCells(line); i += 2;
+      const wrap = el("div", "md-table-wrap");
+      const table = el("table"), thead = el("thead"), htr = el("tr");
+      for (const c of headCells) { const th = el("th"); mdInline(th, c); htr.append(th); }
+      thead.append(htr); table.append(thead);
+      const tbody = el("tbody");
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        const tr = el("tr");
+        for (const c of mdCells(lines[i])) { const td = el("td"); mdInline(td, c); tr.append(td); }
+        tbody.append(tr); i++;
+      }
+      table.append(tbody); wrap.append(table); root.append(wrap);
+      continue;
+    }
+    if (/^\s*>\s?/.test(line)) {
+      const buf = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i]))
+        buf.push(lines[i++].replace(/^\s*>\s?/, ""));
+      const quote = el("blockquote");
+      quote.append(renderMarkdown(buf.join("\n")));
+      root.append(quote);
+      continue;
+    }
+    const ul = /^\s*[-*+]\s+/.test(line), ol = /^\s*\d+[.)]\s+/.test(line);
+    if (ul || ol) {
+      const list = el(ul ? "ul" : "ol");
+      const itemRe = ul ? /^\s*[-*+]\s+/ : /^\s*\d+[.)]\s+/;
+      while (i < lines.length && itemRe.test(lines[i])) {
+        const li = el("li"); mdInline(li, lines[i].replace(itemRe, "")); list.append(li); i++;
+      }
+      root.append(list);
+      continue;
+    }
+    const buf = [line]; i++;
+    while (i < lines.length && lines[i].trim() && !isBlockStart(i)) buf.push(lines[i++]);
+    const p = el("p");
+    buf.forEach((l, idx) => { if (idx) p.append(el("br")); mdInline(p, l); });
+    root.append(p);
+  }
+  return root;
+}
+function pgBubble(role, text, meta) {
+  const empty = $("pg-empty"); if (empty) empty.remove();
+  const wrap = el("div", "msg " + role);
+  if (role === "assistant" && text) {
+    const bubble = el("div", "bubble md");
+    bubble.append(renderMarkdown(text));
+    wrap.append(bubble);
+  } else {
+    wrap.append(el("div", "bubble", text));
+  }
+  if (meta) wrap.append(el("p", "msg-meta num", meta));
+  $("pg-thread").append(wrap);
+  pgScroll();
+  return wrap;
+}
+function pgGrow() {
+  const ta = $("pg-message");
+  ta.style.height = "auto";
+  ta.style.height = Math.min(ta.scrollHeight, 168) + "px";
+}
+async function sendPlayground() {
+  if (pgBusy) return;
+  const btn = $("pg-send"), ta = $("pg-message");
+  const model = pgModelDD.value;
+  const message = ta.value.trim();
+  if (!model || !message) {
+    pgBubble("error", "Pick a model and write a message first.");
+    return;
+  }
+  pgBusy = true; btn.disabled = true;
+  ta.value = ""; pgGrow();
+  pgBubble("user", message);
+  const typing = pgBubble("assistant", "");
+  const dots = el("span", "typing");
+  dots.setAttribute("aria-label", "Waiting for the router");
+  dots.append(el("i"), el("i"), el("i"));
+  typing.querySelector(".bubble").append(dots);
+  pgScroll();
+  try {
+    const { status, data, error: msg } = await apiCall("/admin/playground", "POST", {
+      model, stream: false,
+      messages: [...pgHistory, { role: "user", content: message }]
+    });
+    if (status >= 400) throw new Error(msg || ("HTTP " + status));
+    const answer = data.content || "(empty answer)";
+    pgHistory.push({ role: "user", content: message },
+      { role: "assistant", content: answer });
+    typing.remove();
+    pgBubble("assistant", answer,
+      data.provider + " · " + publicForRoute(data.provider, data.model) +
+      " · attempts " + data.attempts +
+      " · " + fmt(data.latency_ms) + " ms" +
+      (data.tokens ? " · " + fmt(data.tokens) + " tokens" : ""));
+    await refreshNow();
+  } catch (e) {
+    typing.remove();
+    pgBubble("error", "No answer — " + e.message);
+  } finally {
+    pgBusy = false; btn.disabled = false; ta.focus();
+  }
+}
+function newPlaygroundChat() {
+  pgHistory.length = 0;
+  const thread = $("pg-thread"); thread.textContent = "";
+  const empty = el("div", "chat-empty"); empty.id = "pg-empty";
+  empty.append(el("h2", "", "Ask the router anything."),
+    el("p", "", "Every answer shows which provider actually served it, how many attempts it took, and how long it waited."));
+  thread.append(empty);
+  $("pg-message").focus();
+}
+
+/* ---------- wiring ---------- */
+const sidebarEl = $("sidebar"), scrimEl = $("scrim"), menuBtn = $("menu-btn");
+function setDrawer(open) {
+  sidebarEl.classList.toggle("open", open);
+  scrimEl.classList.toggle("show", open);
+  scrimEl.hidden = !open;
+  menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  document.body.style.overflow = open ? "hidden" : "";
+  if (open) { const cur = sidebarEl.querySelector('#nav button[aria-current="page"]'); if (cur) cur.focus(); }
+  else if (document.activeElement && sidebarEl.contains(document.activeElement)) menuBtn.focus();
+}
+menuBtn.addEventListener("click", () => setDrawer(!sidebarEl.classList.contains("open")));
+scrimEl.addEventListener("click", () => setDrawer(false));
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && sidebarEl.classList.contains("open")) setDrawer(false);
+});
+document.querySelectorAll("#nav button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    setDrawer(false);
+    activePage = btn.dataset.page;
+    document.querySelectorAll("#nav button").forEach(b => {
+      if (b === btn) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    if (lastData) render(lastData);
+    window.scrollTo({ top: 0 });
+  });
+});
+$("provider-add").addEventListener("click", () => openProviderModal(null));
+$("combo-add").addEventListener("click", () => openComboModal(null));
+$("key-add").addEventListener("click", openKeyModal);
+$("pg-send").addEventListener("click", sendPlayground);
+$("pg-new").addEventListener("click", newPlaygroundChat);
+$("pg-message").addEventListener("input", pgGrow);
+$("pg-message").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendPlayground(); }
+});
+document.querySelectorAll(".chat-chip").forEach(chip =>
+  chip.addEventListener("click", () => {
+    $("pg-message").value = chip.dataset.prompt; pgGrow(); sendPlayground();
+  }));
+/* static dropdowns replace the placeholder divs, keeping their ids */
+const pgModelDD = makeDropdown({ options: [], labelledBy: "pg-model-label" });
+$("pg-model").replaceWith(pgModelDD.root); pgModelDD.root.id = "pg-model";
+const filterProviderDD = makeDropdown({
+  options: [{ value: "", label: "All providers" }],
+  labelledBy: "filter-provider-label",
+  onChange: () => { if (lastData) renderLogs(derive(lastData)); } });
+$("filter-provider").replaceWith(filterProviderDD.root);
+filterProviderDD.root.id = "filter-provider";
+const filterStatusDD = makeDropdown({
+  options: [{ value: "", label: "All" }, { value: "ok", label: "OK" },
+    { value: "error", label: "Error" }],
+  labelledBy: "filter-status-label",
+  onChange: () => { if (lastData) renderLogs(derive(lastData)); } });
+$("filter-status").replaceWith(filterStatusDD.root);
+filterStatusDD.root.id = "filter-status";
+$("auto-refresh").addEventListener("change", startTimers);
+for (const m of ["requests", "tokens"]) {
+  $("chart-" + m).addEventListener("click", () => {
+    usageMetric = m;
+    $("chart-requests").setAttribute("aria-pressed", m === "requests" ? "true" : "false");
+    $("chart-tokens").setAttribute("aria-pressed", m === "tokens" ? "true" : "false");
+    if (adminData && adminData.usage) renderUsageChart(adminData.usage.hourly || []);
+  });
+}
+$("login-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const value = $("admin-key").value.trim();
+  if (!value) { showLogin("Paste your admin key first, then tap Log in.", true); $("admin-key").focus(); return; }
+  adminKey = value;
+  $("login-btn").disabled = true;
+  $("login-btn-text").textContent = "Logging in…";
+  $("skeleton").hidden = false;
+  await load(false);
+  $("login-btn").disabled = false;
+  $("login-btn-text").textContent = "Log in";
+  if (lastData) $("admin-key").value = "";
+});
+$("logout-btn").addEventListener("click", () => {
+  localStorage.removeItem(KEY_NAME);
+  adminKey = ""; lastData = null; adminData = null; lastSig = "";
+  showLogin("", false);
+  $("admin-key").focus();
+});
+
+// In-app confirmation modal. Native browser dialogs are banned by the
+// operator, so never use the built-in confirm/alert/prompt here.
+function confirmReload() {
+  return new Promise(resolve => {
+    const overlay = $("reload-modal");
+    const cancel = $("reload-cancel");
+    const ok = $("reload-confirm");
+    const opener = $("reload-btn");
+    function close(result) {
+      overlay.hidden = true;
+      document.removeEventListener("keydown", onKey, true);
+      overlay.removeEventListener("click", onOverlay);
+      cancel.removeEventListener("click", onCancel);
+      ok.removeEventListener("click", onOk);
+      opener.focus();
+      resolve(result);
+    }
+    function onCancel() { close(false); }
+    function onOk() { close(true); }
+    function onOverlay(ev) { if (ev.target === overlay) close(false); }
+    function onKey(ev) {
+      if (ev.key === "Escape") { ev.preventDefault(); close(false); }
+      else if (ev.key === "Tab") {
+        const items = [cancel, ok];
+        const idx = items.indexOf(document.activeElement);
+        ev.preventDefault();
+        const next = ev.shiftKey
+          ? items[(idx <= 0 ? items.length : idx) - 1]
+          : items[(idx + 1) % items.length];
+        next.focus();
+      }
+    }
+    overlay.hidden = false;
+    document.addEventListener("keydown", onKey, true);
+    overlay.addEventListener("click", onOverlay);
+    cancel.addEventListener("click", onCancel);
+    ok.addEventListener("click", onOk);
+    cancel.focus();
+  });
+}
+$("reload-btn").addEventListener("click", async () => {
+  if (!(await confirmReload())) return;
+  const btn = $("reload-btn"); btn.disabled = true;
+  try {
+    const { status, data } = await api("/admin/reload", { method: "POST" });
+    if (status === 200) {
+      showBanner("ok", "Config reloaded: " + data.providers + " providers, " + data.combos + " combos.");
+      announce("Config reloaded.");
+      lastSig = ""; await load(true);
+    } else {
+      const msg = data && data.error && data.error.message ? data.error.message : "Reload failed (" + status + ").";
+      showBanner("bad", msg); announce(msg);
+    }
+  } catch (e) {
+    showBanner("bad", "Reload request failed — router unreachable.");
+  } finally { btn.disabled = false; }
+});
+
+if (adminKey) { showApp(); load(false); }
+else showLogin("", false);
+</script>
+</body>
+</html>

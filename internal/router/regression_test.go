@@ -392,8 +392,8 @@ func TestReloadPrunesStaleStateAndKeepsUnchangedDisabledKey(t *testing.T) {
 	withB := fmt.Sprintf(`
 auth: {router_keys: ["%s"], admin_key: "%s"}
 providers:
-  - {name: a, base_url: "%s/v1", api_keys: ["dead-key", "good-key"], models: [m]}
-  - {name: b, base_url: "%s/v1", api_keys: ["key-b"], models: [m]}
+  - {name: a, base_url: "%s/v1", api_keys: ["dead-key", "good-key"], models: [{id: m, alias: m-a}]}
+  - {name: b, base_url: "%s/v1", api_keys: ["key-b"], models: [{id: m, alias: m-b}]}
 combos: {"combo:x": {chain: ["a/m", "b/m"]}}
 `, testRouterKey, testAdminKey, srv.URL, srv.URL)
 	write(withB)

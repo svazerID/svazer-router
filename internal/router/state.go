@@ -3,6 +3,7 @@ package router
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"sync"
 	"time"
 
@@ -159,6 +160,29 @@ func (s *stateStore) prune(cfg *config.Config) {
 	for id := range s.routes {
 		if !keepRoutes[id] {
 			delete(s.routes, id)
+		}
+	}
+}
+
+// renameProvider moves key and route state (cooldown, disabled keys,
+// health counters) from the old provider name to the new one, so a
+// dashboard rename does not reset rate-limit protection.
+func (s *stateStore) renameProvider(oldName, newName string) {
+	if oldName == newName {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, st := range s.keys {
+		if rest, ok := strings.CutPrefix(id, oldName+"\x00"); ok {
+			delete(s.keys, id)
+			s.keys[newName+"\x00"+rest] = st
+		}
+	}
+	for id, st := range s.routes {
+		if rest, ok := strings.CutPrefix(id, oldName+"\x00"); ok {
+			delete(s.routes, id)
+			s.routes[newName+"\x00"+rest] = st
 		}
 	}
 }

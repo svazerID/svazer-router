@@ -55,7 +55,7 @@ func errorHandler(hits *atomic.Int32, status int, body string, headers map[strin
 
 func provider(name, baseURL string, keys []string, models ...config.Model) config.Provider {
 	if len(models) == 0 {
-		models = []config.Model{{ID: "m"}}
+		models = []config.Model{{ID: "m", Alias: "m-" + name}}
 	}
 	return config.Provider{Name: name, BaseURL: baseURL + "/v1", APIKeys: keys, Models: models}
 }
@@ -358,8 +358,8 @@ func TestCapabilityFilterSkipsTextOnlyModelForVision(t *testing.T) {
 	b := mockProvider(t, okHandler(&hitsB, "from-b"))
 	cfg := makeConfig(t,
 		[]config.Provider{
-			provider("a", a.URL, []string{"key-a"}, config.Model{ID: "m", Capabilities: []string{"tools"}}),
-			provider("b", b.URL, []string{"key-b"}, config.Model{ID: "m", Capabilities: []string{"vision"}}),
+			provider("a", a.URL, []string{"key-a"}, config.Model{ID: "m", Alias: "m-a", Capabilities: []string{"tools"}}),
+			provider("b", b.URL, []string{"key-b"}, config.Model{ID: "m", Alias: "m-b", Capabilities: []string{"vision"}}),
 		},
 		map[string]config.Combo{"combo:x": {Chain: chain("a/m", "b/m")}},
 	)
@@ -479,8 +479,11 @@ func TestStreamingFirstEventErrorFallsBack(t *testing.T) {
 		"data: [DONE]\n\n",
 	))
 	cfg := makeConfig(t,
-		[]config.Provider{provider("a", a.URL, []string{"key-a"}), provider("b", b.URL, []string{"key-b"})},
-		map[string]config.Combo{"combo:x": {Chain: chain("a/m", "b/m")}},
+		[]config.Provider{
+			provider("a", a.URL, []string{"key-a"}, config.Model{ID: "m", Alias: "m-a"}),
+			provider("b", b.URL, []string{"key-b"}, config.Model{ID: "m", Alias: "m-b"}),
+		},
+		map[string]config.Combo{"combo:x": {Chain: chain("m-a", "m-b")}},
 	)
 	body := `{"model":"combo:x","stream":true,"messages":[{"role":"user","content":"hi"}]}`
 	rec := chat(t, newTestRouter(cfg), body)
@@ -531,8 +534,8 @@ func TestAuthAndModels(t *testing.T) {
 	for _, m := range models.Data {
 		ids[m.ID] = true
 	}
-	if !ids["combo:x"] || !ids["a/m"] {
-		t.Errorf("models = %v, want combo:x and a/m", ids)
+	if !ids["combo:x"] || !ids["m-a"] || ids["a/m"] {
+		t.Errorf("models = %v, want combo:x and public name m-a, no provider/model", ids)
 	}
 	// Router key must not unlock admin, admin key must not unlock the API.
 	if rec := request(t, r, "GET", "/admin/status", "", testRouterKey); rec.Code != http.StatusUnauthorized {
@@ -729,8 +732,11 @@ func TestStreamingPingThenErrorStillFallsBack(t *testing.T) {
 		"data: [DONE]\n\n",
 	))
 	cfg := makeConfig(t,
-		[]config.Provider{provider("a", a.URL, []string{"key-a"}), provider("b", b.URL, []string{"key-b"})},
-		map[string]config.Combo{"combo:x": {Chain: chain("a/m", "b/m")}},
+		[]config.Provider{
+			provider("a", a.URL, []string{"key-a"}, config.Model{ID: "m", Alias: "m-a"}),
+			provider("b", b.URL, []string{"key-b"}, config.Model{ID: "m", Alias: "m-b"}),
+		},
+		map[string]config.Combo{"combo:x": {Chain: chain("m-a", "m-b")}},
 	)
 	body := `{"model":"combo:x","stream":true,"messages":[{"role":"user","content":"hi"}]}`
 	rec := chat(t, newTestRouter(cfg), body)

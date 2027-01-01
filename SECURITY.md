@@ -20,3 +20,6 @@ a week.
   beyond localhost; it speaks plain HTTP itself.
 - Logs contain request metadata (provider, model, status, latency, tokens)
   but never prompts or keys.
+- The admin-only provider test endpoint fetches the base URL you give it,
+  including localhost, so you can probe local model servers. It requires
+  the admin key and does not follow redirects.

@@ -7,6 +7,7 @@ package config
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -51,6 +52,8 @@ type Config struct {
 	LoadedAt time.Time `yaml:"-"`
 	// Path is the file this config came from; set by Load, not from YAML.
 	Path string `yaml:"-"`
+	// Overlay is the dashboard overlay merged into this config, if any.
+	Overlay *Overlay `yaml:"-"`
 }
 
 // Server holds HTTP listener settings.
@@ -65,30 +68,67 @@ type Auth struct {
 	RouterKeys  []string `yaml:"router_keys"`
 	AdminKey    string   `yaml:"admin_key"`
 	AllowNoAuth bool     `yaml:"allow_no_auth"`
+
+	// KeyMeta parallels RouterKeys with source/label after overlay merge.
+	KeyMeta []RouterKeyMeta `yaml:"-"`
+}
+
+// RouterKeyMeta describes one router API key and where it came from.
+type RouterKeyMeta struct {
+	ID        string
+	Label     string
+	Source    string // "base" or "overlay"
+	Key       string
+	CreatedAt string
 }
 
 // Provider is one upstream OpenAI-compatible API.
 type Provider struct {
-	Name           string   `yaml:"name"`
-	BaseURL        string   `yaml:"base_url"`
-	APIKeys        []string `yaml:"api_keys"`
-	Models         []Model  `yaml:"models"`
-	RPM            int      `yaml:"rpm"`
-	MaxConcurrent  int      `yaml:"max_concurrent"`
-	TimeoutSeconds int      `yaml:"timeout_seconds"`
+	Name           string   `yaml:"name" json:"name"`
+	BaseURL        string   `yaml:"base_url" json:"base_url"`
+	APIKeys        []string `yaml:"api_keys" json:"api_keys,omitempty"`
+	Models         []Model  `yaml:"models" json:"models"`
+	RPM            int      `yaml:"rpm" json:"rpm,omitempty"`
+	MaxConcurrent  int      `yaml:"max_concurrent" json:"max_concurrent,omitempty"`
+	TimeoutSeconds int      `yaml:"timeout_seconds" json:"timeout_seconds,omitempty"`
 	// StreamIdleTimeoutSeconds is the max gap between stream chunks after
 	// the first event before the router ends the stream (default 120).
-	StreamIdleTimeoutSeconds int               `yaml:"stream_idle_timeout_seconds"`
-	Weight                   float64           `yaml:"weight"`
-	Headers                  map[string]string `yaml:"headers"`
+	StreamIdleTimeoutSeconds int               `yaml:"stream_idle_timeout_seconds" json:"stream_idle_timeout_seconds,omitempty"`
+	Weight                   float64           `yaml:"weight" json:"weight,omitempty"`
+	Headers                  map[string]string `yaml:"headers" json:"headers,omitempty"`
+
+	// KeepBaseKeys is overlay-only: inherit the base provider's keys
+	// instead of storing copies of them in the overlay file.
+	KeepBaseKeys bool `yaml:"-" json:"keep_base_keys,omitempty"`
+	// KeepKeysFrom is overlay-only: the base provider whose keys (and
+	// headers / stream idle timeout) this entry inherits. It differs
+	// from Name after a dashboard rename of a base provider, so the
+	// base keys keep working without ever being copied into the overlay.
+	KeepKeysFrom string `yaml:"-" json:"keep_keys_from,omitempty"`
+	// Source is "base" or "overlay" after overlay merge.
+	Source string `yaml:"-" json:"-"`
 }
 
 // Model is one upstream model. In YAML it may be a plain string or an object
 // with declared capabilities. Empty Capabilities means "unknown": the router
 // still tries the model for any request.
 type Model struct {
-	ID           string   `yaml:"id"`
-	Capabilities []string `yaml:"capabilities"`
+	ID string `yaml:"id" json:"id"`
+	// Alias is an optional unique call name for this model, e.g.
+	// "deepseek-flash" for dl/deepseek/deepseek-v4.1-flash-1214, so
+	// clients never fight over long or colliding upstream ids. The real
+	// provider/model route keeps working alongside the alias.
+	Alias        string   `yaml:"alias" json:"alias,omitempty"`
+	Capabilities []string `yaml:"capabilities" json:"capabilities,omitempty"`
+}
+
+// UnmarshalJSON accepts either "model-id" or {id, alias, capabilities}.
+func (m *Model) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		return json.Unmarshal(data, &m.ID)
+	}
+	type plain Model
+	return json.Unmarshal(data, (*plain)(m))
 }
 
 // checkMappingKeys rejects unknown fields in an object-form YAML node.
@@ -117,13 +157,13 @@ func checkMappingKeys(value *yaml.Node, what string, allowed ...string) error {
 	return nil
 }
 
-// UnmarshalYAML accepts either "model-id" or {id: model-id, capabilities: [...]}.
+// UnmarshalYAML accepts either "model-id" or {id: model-id, alias: name, capabilities: [...]}.
 func (m *Model) UnmarshalYAML(value *yaml.Node) error {
 	if value.Kind == yaml.ScalarNode {
 		m.ID = value.Value
 		return nil
 	}
-	if err := checkMappingKeys(value, "model", "id", "capabilities"); err != nil {
+	if err := checkMappingKeys(value, "model", "id", "alias", "capabilities"); err != nil {
 		return err
 	}
 	type plain Model
@@ -142,20 +182,45 @@ func (m Model) HasCapability(capability string) bool {
 
 // Combo is a virtual model: an ordered chain of provider/model routes.
 type Combo struct {
-	Strategy string       `yaml:"strategy"`
-	Chain    []ChainEntry `yaml:"chain"`
+	Strategy string       `yaml:"strategy" json:"strategy"`
+	Chain    []ChainEntry `yaml:"chain" json:"chain"`
+
+	// Source is "base" or "overlay" after overlay merge.
+	Source string `yaml:"-" json:"-"`
 }
 
 // ChainEntry is one route in a combo chain. In YAML it may be a plain
 // "provider/model" string or an object {route, priority, weight}. The model
 // part may itself contain slashes; only the first slash separates provider.
 type ChainEntry struct {
-	Route       string  `yaml:"route"`
-	Priority    int     `yaml:"priority"`
-	Weight      float64 `yaml:"weight"`
-	HasPriority bool    `yaml:"-"`
-	Provider    string  `yaml:"-"`
-	Model       string  `yaml:"-"`
+	Route       string  `yaml:"route" json:"route"`
+	Priority    int     `yaml:"priority" json:"priority"`
+	Weight      float64 `yaml:"weight" json:"weight,omitempty"`
+	HasPriority bool    `yaml:"-" json:"has_priority,omitempty"`
+	Provider    string  `yaml:"-" json:"-"`
+	Model       string  `yaml:"-" json:"-"`
+}
+
+// UnmarshalJSON accepts either "provider/model" or {route, priority, weight}.
+func (e *ChainEntry) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		return json.Unmarshal(data, &e.Route)
+	}
+	var raw struct {
+		Route       string  `json:"route"`
+		Priority    *int    `json:"priority"`
+		Weight      float64 `json:"weight"`
+		HasPriority bool    `json:"has_priority"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	e.Route, e.Weight, e.HasPriority = raw.Route, raw.Weight, raw.HasPriority
+	if raw.Priority != nil {
+		e.Priority = *raw.Priority
+		e.HasPriority = true
+	}
+	return nil
 }
 
 // UnmarshalYAML accepts either "provider/model" or an object form.
@@ -208,8 +273,19 @@ func expandEnv(value, field string) (string, error) {
 	return out, nil
 }
 
-// Load reads, expands, and validates the config file at path.
+// Load reads, expands, merges the dashboard overlay (if present), and
+// validates the config file at path.
 func Load(path string) (*Config, error) {
+	overlay, err := LoadOverlay(path)
+	if err != nil {
+		return nil, err
+	}
+	return LoadWithOverlay(path, overlay)
+}
+
+// LoadWithOverlay is Load with a caller-supplied overlay, so the
+// dashboard can validate a candidate overlay fully before saving it.
+func LoadWithOverlay(path string, overlay *Overlay) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
@@ -225,6 +301,10 @@ func Load(path string) (*Config, error) {
 	if err := cfg.expandSecrets(); err != nil {
 		return nil, err
 	}
+	if err := ValidateOverlayShape(overlay); err != nil {
+		return nil, err
+	}
+	mergeOverlay(&cfg, overlay)
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -333,6 +413,10 @@ func (c *Config) Validate() error {
 		providers[p.Name] = p
 	}
 
+	if err := c.validatePublicNames(); err != nil {
+		return err
+	}
+
 	// Sort combo names so validation errors are deterministic.
 	names := make([]string, 0, len(c.Combos))
 	for name := range c.Combos {
@@ -341,7 +425,7 @@ func (c *Config) Validate() error {
 	sort.Strings(names)
 	for _, name := range names {
 		combo := c.Combos[name]
-		if err := validateCombo(name, &combo, providers); err != nil {
+		if err := validateCombo(name, &combo, providers, c); err != nil {
 			return err
 		}
 		c.Combos[name] = combo
@@ -430,7 +514,73 @@ func validateProvider(p *Provider) error {
 	return nil
 }
 
-func validateCombo(name string, combo *Combo, providers map[string]*Provider) error {
+var aliasPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:-]*$`)
+
+// PublicName is the name clients see and call: the alias when set,
+// otherwise the bare model id. The provider name is never part of it.
+func (m Model) PublicName() string {
+	if m.Alias != "" {
+		return m.Alias
+	}
+	return m.ID
+}
+
+// validatePublicNames enforces globally unique public model names: a
+// public name (alias or bare id) must not collide with another model's
+// public name, a combo name, or any legacy provider/model route,
+// otherwise a client call would be ambiguous. The same bare id on two
+// providers is rejected unless aliases tell them apart. Errors name
+// the conflicting name so the operator can find it immediately.
+func (c *Config) validatePublicNames() error {
+	routes := map[string]bool{}
+	for _, p := range c.Providers {
+		for _, m := range p.Models {
+			routes[p.Name+"/"+m.ID] = true
+		}
+	}
+	seen := map[string]string{} // public name -> route that claimed it
+	for i := range c.Providers {
+		p := &c.Providers[i]
+		for j := range p.Models {
+			m := &p.Models[j]
+			m.Alias = strings.TrimSpace(m.Alias)
+			route := p.Name + "/" + m.ID
+			if m.Alias != "" && !aliasPattern.MatchString(m.Alias) {
+				return fmt.Errorf("provider %q model %q: alias %q is invalid (letters, digits, - _ . / : only, starting with a letter or digit)", p.Name, m.ID, m.Alias)
+			}
+			if m.Alias == route {
+				return fmt.Errorf("alias %q for %s conflicts with the existing route %q", m.Alias, route, m.Alias)
+			}
+			name := m.PublicName()
+			if prev, dup := seen[name]; dup {
+				return fmt.Errorf("model name %q conflicts: claimed by both %s and %s; give one of them a unique alias", name, prev, route)
+			}
+			if _, isCombo := c.Combos[name]; isCombo {
+				return fmt.Errorf("model name %q for %s conflicts with the combo of the same name; give the model a unique alias", name, route)
+			}
+			if routes[name] && name != route {
+				return fmt.Errorf("model name %q for %s conflicts with the existing route %q; give the model a unique alias", name, route, name)
+			}
+			seen[name] = route
+		}
+	}
+	return nil
+}
+
+// PublicRoute resolves a public model name (alias or bare id) to its
+// provider and real model id.
+func (c *Config) PublicRoute(name string) (providerName, modelID string, ok bool) {
+	for _, p := range c.Providers {
+		for _, m := range p.Models {
+			if m.PublicName() == name {
+				return p.Name, m.ID, true
+			}
+		}
+	}
+	return "", "", false
+}
+
+func validateCombo(name string, combo *Combo, providers map[string]*Provider, cfg *Config) error {
 	if strings.TrimSpace(name) == "" {
 		return fmt.Errorf("combo name is empty")
 	}
@@ -446,9 +596,22 @@ func validateCombo(name string, combo *Combo, providers map[string]*Provider) er
 	}
 	for i := range combo.Chain {
 		e := &combo.Chain[i]
+		// A chain entry may name a public model name (alias or bare id);
+		// it resolves to the real route while keeping the written name.
+		if providerName, modelID, isAlias := cfg.PublicRoute(e.Route); isAlias {
+			if e.Weight < 0 {
+				return fmt.Errorf("combo %q: chain entry %q weight must not be negative", name, e.Route)
+			}
+			e.Provider = providerName
+			e.Model = modelID
+			if !e.HasPriority {
+				e.Priority = i
+			}
+			continue
+		}
 		providerName, modelID, ok := strings.Cut(e.Route, "/")
 		if !ok || providerName == "" || modelID == "" {
-			return fmt.Errorf("combo %q: chain entry %q must look like provider/model", name, e.Route)
+			return fmt.Errorf("combo %q: chain entry %q must be a public model name (alias or bare id) or a provider/model route", name, e.Route)
 		}
 		p, exists := providers[providerName]
 		if !exists {
