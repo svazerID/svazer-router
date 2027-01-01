@@ -47,6 +47,7 @@ type Config struct {
 	Auth      Auth             `yaml:"auth"`
 	Providers []Provider       `yaml:"providers"`
 	Combos    map[string]Combo `yaml:"combos"`
+	Alerts    Alerts           `yaml:"alerts"`
 
 	// LoadedAt is when this config was loaded; set by Load, not from YAML.
 	LoadedAt time.Time `yaml:"-"`
@@ -59,10 +60,21 @@ type Config struct {
 	GeneratedKeys *GeneratedKeys `yaml:"-"`
 }
 
+// Alerts configures provider down/recovered webhook notifications.
+type Alerts struct {
+	WebhookURL             string `yaml:"webhook_url" json:"webhook_url,omitempty"`
+	Format                 string `yaml:"format" json:"format,omitempty"` // generic|discord|telegram
+	TelegramChatID         string `yaml:"telegram_chat_id" json:"telegram_chat_id,omitempty"`
+	MinConsecutiveFailures int    `yaml:"min_consecutive_failures" json:"min_consecutive_failures,omitempty"`
+	CooldownMinutes        int    `yaml:"cooldown_minutes" json:"cooldown_minutes,omitempty"`
+}
+
 // Server holds HTTP listener settings.
 type Server struct {
 	Addr      string `yaml:"addr"`
 	MaxBodyMB int    `yaml:"max_body_mb"`
+	// HealthProbeSeconds >0 enables scheduled provider probes.
+	HealthProbeSeconds int `yaml:"health_probe_seconds"`
 }
 
 // Auth holds the router's own credentials. RouterKeys authenticate API
@@ -78,16 +90,21 @@ type Auth struct {
 
 // RouterKeyMeta describes one router API key and where it came from.
 type RouterKeyMeta struct {
-	ID        string
-	Label     string
-	Source    string // "base" or "overlay"
-	Key       string
-	CreatedAt string
+	ID               string
+	Label            string
+	Source           string // "base" or "overlay"
+	Key              string
+	CreatedAt        string
+	DailyTokenBudget int64 // 0 = unlimited
 }
 
 // Provider is one upstream OpenAI-compatible API.
 type Provider struct {
-	Name           string   `yaml:"name" json:"name"`
+	Name string `yaml:"name" json:"name"`
+	// Type is the upstream wire format: "openai" (default), "anthropic"
+	// (/v1/messages) or "gemini" (generateContent). Clients always speak
+	// OpenAI format; native providers are translated both ways.
+	Type           string   `yaml:"type" json:"type,omitempty"`
 	BaseURL        string   `yaml:"base_url" json:"base_url"`
 	APIKeys        []string `yaml:"api_keys" json:"api_keys,omitempty"`
 	Models         []Model  `yaml:"models" json:"models"`
@@ -422,6 +439,20 @@ func (c *Config) validate(allowMissingKeys bool) error {
 	if c.Server.MaxBodyMB > 1024 {
 		return fmt.Errorf("server.max_body_mb must not exceed 1024")
 	}
+	if c.Server.HealthProbeSeconds < 0 || c.Server.HealthProbeSeconds > 86400 {
+		return fmt.Errorf("server.health_probe_seconds must be between 0 (off) and 86400")
+	}
+	switch c.Alerts.Format {
+	case "", "generic", "discord", "telegram":
+	default:
+		return fmt.Errorf("alerts.format %q unknown (valid: generic, discord, telegram)", c.Alerts.Format)
+	}
+	if c.Alerts.WebhookURL != "" {
+		u, err := url.Parse(c.Alerts.WebhookURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("alerts.webhook_url must be an http(s) URL")
+		}
+	}
 	if c.Server.MaxBodyMB == 0 {
 		c.Server.MaxBodyMB = DefaultMaxBodyMB
 	}
@@ -485,6 +516,13 @@ func validateProvider(p *Provider) error {
 	}
 	if strings.Contains(p.Name, "/") {
 		return fmt.Errorf("provider %q: name must not contain '/'", p.Name)
+	}
+	switch p.Type {
+	case "", "openai":
+		p.Type = "openai"
+	case "anthropic", "gemini":
+	default:
+		return fmt.Errorf("provider %q: unknown type %q (valid: openai, anthropic, gemini)", p.Name, p.Type)
 	}
 	u, err := url.Parse(p.BaseURL)
 	if err != nil {

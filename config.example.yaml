@@ -19,6 +19,7 @@ auth:
 
 providers:
   - name: provider-a
+    # type: openai (default) | anthropic | gemini
     base_url: "https://provider-a.example/v1"
     api_keys: ["${PROVIDER_A_API_KEY}"]
     models:
@@ -57,3 +58,11 @@ combos:
       - provider-a/model-x
       - provider-b/model-z
       - provider-a/model-vision
+
+# Optional provider down/recovered alerts (also editable in dashboard):
+# alerts:
+#   webhook_url: "https://discord.com/api/webhooks/..."  # or Telegram bot sendMessage URL
+#   format: discord        # generic | discord | telegram
+#   telegram_chat_id: ""   # telegram only
+#   min_consecutive_failures: 3
+#   cooldown_minutes: 60

@@ -166,6 +166,15 @@ func classifyHTTP(status int, header http.Header, body []byte, secrets []string,
 	f := failure{status: status, code: code, message: message, fallback: true}
 
 	switch {
+	case (status == 400 || status == 403 || status == 429) && isQuotaExhausted(code, rawMessage):
+		// Free-tier/quota/sign-up walls often arrive as 400/403; they are
+		// not the client's fault and not a dead key — rest the route long
+		// and fall back (the old dsh gap: cooldown stayed 0, dashboard
+		// looked healthy while the route was unusable).
+		f.reason = "quota_exhausted"
+		f.rateLimited = true
+		f.cooldown = 15 * time.Minute
+		f.retryAfter = f.cooldown
 	case status == http.StatusTooManyRequests:
 		f.reason = "rate_limit"
 		f.rateLimited = true
@@ -224,4 +233,18 @@ func classifyInvalidResponse(detail string, consecFails int, rand01 func() float
 		fallback: true,
 		cooldown: backoff(10*time.Second, 5*time.Minute, consecFails, rand01),
 	}
+}
+
+func isQuotaExhausted(code, message string) bool {
+	haystack := strings.ToLower(code + " " + message)
+	for _, needle := range []string{
+		"quota", "insufficient credit", "insufficient balance", "out of credit",
+		"credits exhausted", "sign up", "signup", "free tier", "billing",
+		"payment required to continue", "upgrade your plan",
+	} {
+		if strings.Contains(haystack, needle) {
+			return true
+		}
+	}
+	return false
 }

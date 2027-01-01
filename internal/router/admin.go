@@ -118,6 +118,7 @@ func removeString(list []string, value string) []string {
 
 type providerInput struct {
 	Name           string         `json:"name"`
+	Type           string         `json:"type"`
 	BaseURL        string         `json:"base_url"`
 	APIKeys        []string       `json:"api_keys"`
 	Models         []config.Model `json:"models"`
@@ -163,11 +164,11 @@ func (r *Router) providerView(p config.Provider) map[string]any {
 		models = append(models, map[string]any{"id": m.ID, "alias": m.Alias, "capabilities": m.Capabilities})
 	}
 	return map[string]any{
-		"name": p.Name, "base_url": p.BaseURL, "source": p.Source,
+		"name": p.Name, "type": p.Type, "base_url": p.BaseURL, "source": p.Source,
 		"models": models, "rpm": p.RPM, "max_concurrent": p.MaxConcurrent,
 		"timeout_seconds": p.TimeoutSeconds, "weight": p.Weight,
 		"key_count": keyCount, "keys_masked": masked,
-		"health": health, "routes_ready": ready, "routes_total": total,
+		"health": health, "routes_ready": ready, "routes_total": total, "probe": r.probeStatus(p.Name),
 	}
 }
 
@@ -208,7 +209,7 @@ func (r *Router) handleAdminProviderCreate(w http.ResponseWriter, req *http.Requ
 		}
 		overlay.DeletedProviders = removeString(overlay.DeletedProviders, in.Name)
 		overlay.Providers = append(overlay.Providers, config.Provider{
-			Name: in.Name, BaseURL: in.BaseURL, APIKeys: cleanKeys(in.APIKeys),
+			Name: in.Name, Type: in.Type, BaseURL: in.BaseURL, APIKeys: cleanKeys(in.APIKeys),
 			Models: in.Models, RPM: in.RPM, MaxConcurrent: in.MaxConcurrent,
 			TimeoutSeconds: in.TimeoutSeconds, Weight: in.Weight,
 		})
@@ -249,7 +250,7 @@ func (r *Router) handleAdminProviderUpdate(w http.ResponseWriter, req *http.Requ
 			return http.StatusConflict, fmt.Sprintf("provider %q already exists; pick another name", newName)
 		}
 		updated := config.Provider{
-			Name: newName, BaseURL: in.BaseURL, Models: in.Models,
+			Name: newName, Type: in.Type, BaseURL: in.BaseURL, Models: in.Models,
 			RPM: in.RPM, MaxConcurrent: in.MaxConcurrent,
 			TimeoutSeconds: in.TimeoutSeconds, Weight: in.Weight,
 		}
@@ -259,6 +260,9 @@ func (r *Router) handleAdminProviderUpdate(w http.ResponseWriter, req *http.Requ
 			if overlay.Providers[i].Name == name {
 				stored = &overlay.Providers[i]
 			}
+		}
+		if updated.Type == "" {
+			updated.Type = existing.Type
 		}
 		if stored != nil {
 			// Fields the form does not carry survive the edit/rename.
@@ -415,6 +419,7 @@ func (r *Router) handleAdminProviderTest(w http.ResponseWriter, req *http.Reques
 	var in struct {
 		BaseURL string `json:"base_url"`
 		APIKey  string `json:"api_key"`
+		Type    string `json:"type"`
 	}
 	if !decodeAdminBody(w, req, &in) {
 		return
@@ -433,8 +438,16 @@ func (r *Router) handleAdminProviderTest(w http.ResponseWriter, req *http.Reques
 		return
 	}
 	upstreamReq.Header.Set("Accept", "application/json")
-	if in.APIKey != "" {
-		upstreamReq.Header.Set("Authorization", "Bearer "+in.APIKey)
+	switch in.Type {
+	case "anthropic":
+		upstreamReq.Header.Set("x-api-key", in.APIKey)
+		upstreamReq.Header.Set("anthropic-version", "2023-06-01")
+	case "gemini":
+		upstreamReq.Header.Set("x-goog-api-key", in.APIKey)
+	default:
+		if in.APIKey != "" {
+			upstreamReq.Header.Set("Authorization", "Bearer "+in.APIKey)
+		}
 	}
 	resp, err := r.client.Do(upstreamReq)
 	if err != nil {
@@ -456,6 +469,9 @@ func (r *Router) handleAdminProviderTest(w http.ResponseWriter, req *http.Reques
 		Data []struct {
 			ID string `json:"id"`
 		} `json:"data"`
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		writeError(w, http.StatusBadGateway, "provider /models did not return OpenAI-shaped JSON", "api_error", "provider_error")
@@ -465,6 +481,11 @@ func (r *Router) handleAdminProviderTest(w http.ResponseWriter, req *http.Reques
 	for _, m := range parsed.Data {
 		if m.ID != "" {
 			models = append(models, m.ID)
+		}
+	}
+	for _, m := range parsed.Models { // Gemini shape: models/gemini-…
+		if name := strings.TrimPrefix(m.Name, "models/"); name != "" {
+			models = append(models, name)
 		}
 	}
 	sort.Strings(models)
@@ -711,9 +732,19 @@ func (r *Router) handleAdminKeys(w http.ResponseWriter, req *http.Request) {
 		if id == "" {
 			id = baseKeyID(meta.Key)
 		}
+		used := r.usage.clientTokensToday(r.now(), meta.Key)
+		reserved := r.usage.reservedToday(r.now(), meta.Key)
+		remaining := int64(-1)
+		if meta.DailyTokenBudget > 0 {
+			remaining = meta.DailyTokenBudget - used - reserved
+			if remaining < 0 {
+				remaining = 0
+			}
+		}
 		out = append(out, map[string]any{
 			"id": id, "label": meta.Label, "source": meta.Source,
 			"masked": maskedKey(meta.Key), "created_at": meta.CreatedAt,
+			"daily_token_budget": meta.DailyTokenBudget, "used_today": used, "reserved_today": reserved, "remaining_today": remaining,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"keys": out})
@@ -724,7 +755,8 @@ func (r *Router) handleAdminKeyCreate(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	var in struct {
-		Label string `json:"label"`
+		Label            string `json:"label"`
+		DailyTokenBudget int64  `json:"daily_token_budget"`
 	}
 	if req.ContentLength > 0 && !decodeAdminBody(w, req, &in) {
 		return
@@ -741,7 +773,7 @@ func (r *Router) handleAdminKeyCreate(w http.ResponseWriter, req *http.Request) 
 	createdAt := r.now().UTC().Format(time.RFC3339)
 	if !r.mutateOverlay(w, func(cfg *config.Config, overlay *config.Overlay) (int, string) {
 		overlay.RouterKeys = append(overlay.RouterKeys, config.OverlayKey{
-			ID: id, Label: strings.TrimSpace(in.Label), Key: key, CreatedAt: createdAt,
+			ID: id, Label: strings.TrimSpace(in.Label), Key: key, CreatedAt: createdAt, DailyTokenBudget: in.DailyTokenBudget,
 		})
 		return 0, ""
 	}) {

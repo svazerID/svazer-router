@@ -534,6 +534,10 @@ td .sub{white-space:normal;word-break:break-all}
         <div class="table-wrap" id="health-table"></div>
       </div>
       <div class="panel">
+        <div class="panel-head"><h2>Alerts</h2><span class="hint">provider down / recovered webhook</span></div>
+        <div id="alerts-form"></div>
+      </div>
+      <div class="panel">
         <div class="panel-head"><h2>Recent requests</h2><span class="hint">latest 5</span></div>
         <div class="table-wrap" id="recent-table"></div>
       </div>
@@ -1092,7 +1096,7 @@ function render(data) {
     $("page-" + page).classList.toggle("active", !empty && page === activePage);
   if (!empty) {
     renderOverview(d); renderCombos(d); renderProviders(d); renderLogs(d);
-    renderUsage(); renderKeys(); renderPlaygroundModels(d);
+    renderUsage(); renderKeys(); renderAlerts(); renderPlaygroundModels(d);
   }
   paintTicks();
 }
@@ -1156,14 +1160,14 @@ async function load(isRefresh) {
   try {
     const { status, data } = await api("/admin/status");
     if (status === 200) {
-      const [providers, combos, usage, keys] = await Promise.all([
+      const [providers, combos, usage, keys, alerts] = await Promise.all([
         api("/admin/providers"), api("/admin/combos"),
-        api("/admin/usage"), api("/admin/keys")]);
+        api("/admin/usage"), api("/admin/keys"), api("/admin/alerts")]);
       if (providers.status === 200 && combos.status === 200 &&
           usage.status === 200 && keys.status === 200) {
         adminData = { providers: providers.data.providers || [],
           combos: combos.data.combos || [], usage: usage.data,
-          keys: keys.data.keys || [] };
+          keys: keys.data.keys || [], alerts: alerts.data || {} };
       }
     }
     if (status === 401) {
@@ -1433,11 +1437,31 @@ function numberInput(value) {
 async function refreshNow() { lastSig = ""; await load(true); }
 
 /* ---------- providers ---------- */
+const PROVIDER_PRESETS = [
+  { label: "Custom", name: "", type: "openai", base_url: "" },
+  { label: "OpenRouter", name: "openrouter", type: "openai", base_url: "https://openrouter.ai/api/v1" },
+  { label: "Groq", name: "groq", type: "openai", base_url: "https://api.groq.com/openai/v1" },
+  { label: "DeepSeek", name: "deepseek", type: "openai", base_url: "https://api.deepseek.com/v1" },
+  { label: "OpenAI", name: "openai", type: "openai", base_url: "https://api.openai.com/v1" },
+  { label: "Anthropic (native)", name: "anthropic", type: "anthropic", base_url: "https://api.anthropic.com/v1" },
+  { label: "Gemini (native)", name: "gemini", type: "gemini", base_url: "https://generativelanguage.googleapis.com/v1beta" },
+  { label: "Together", name: "together", type: "openai", base_url: "https://api.together.xyz/v1" },
+  { label: "Mistral", name: "mistral", type: "openai", base_url: "https://api.mistral.ai/v1" },
+  { label: "Ollama (local)", name: "ollama", type: "openai", base_url: "http://127.0.0.1:11434/v1" }
+];
 function openProviderModal(existing) {
   const isEdit = !!existing;
   const form = el("div", "form-grid");
   const name = textInput(existing ? existing.name : "", "openai");
   const baseURL = textInput(existing ? existing.base_url : "", "https://api.example.com/v1");
+  const typeDD = makeDropdown({ options: ["openai", "anthropic", "gemini"],
+    value: existing ? (existing.type || "openai") : "openai" });
+  const presetDD = makeDropdown({ options: PROVIDER_PRESETS.map(p => p.label), value: "Custom" });
+  presetDD.root.addEventListener("change", () => {
+    const preset = PROVIDER_PRESETS.find(p => p.label === presetDD.value);
+    if (!preset || preset.label === "Custom") return;
+    name.value = preset.name; baseURL.value = preset.base_url; typeDD.value = preset.type;
+  });
   const keys = el("textarea");
   keys.placeholder = isEdit ? "Leave empty to keep current keys" : "One API key per line";
   keys.autocomplete = "off";
@@ -1502,7 +1526,7 @@ function openProviderModal(existing) {
     try {
       const firstKey = keys.value.split("\n").map(k => k.trim()).filter(Boolean)[0] || "";
       const { status, data, error: msg } = await apiCall("/admin/providers/test", "POST",
-        { base_url: baseURL.value.trim(), api_key: firstKey });
+        { base_url: baseURL.value.trim(), api_key: firstKey, type: typeDD.value });
       if (status !== 200) throw new Error(msg);
       importedList.textContent = "";
       const already = new Set(collectModels().map(m => m.id));
@@ -1523,9 +1547,11 @@ function openProviderModal(existing) {
     } finally { testBtn.disabled = false; }
   });
 
+  if (!isEdit) form.append(field("Preset", presetDD.root, "Pick a provider, paste your key, then Test & import models.", true));
   form.append(
     field("Name", name, isEdit ? "Rename freely — combo chains follow, model names clients call do not change." : "Short id used in routes, e.g. openai."),
-    field("Base URL", baseURL, "OpenAI-compatible base, usually ending in /v1."),
+    field("Base URL", baseURL, "Provider base URL, usually ending in /v1."),
+    field("Type", typeDD.root, "openai = OpenAI-compatible. anthropic/gemini = native format, translated by the router."),
     field("API keys", keys, isEdit
       ? "Currently " + existing.key_count + " key(s): " + (existing.keys_masked.join(" ") || "none") +
         ". Type new keys to replace them; empty keeps them."
@@ -1558,7 +1584,7 @@ function openProviderModal(existing) {
           if (!seen.has(box.value)) models.push({ id: box.value });
         });
         const payload = {
-          name: name.value.trim(), base_url: baseURL.value.trim(),
+          name: name.value.trim(), type: typeDD.value, base_url: baseURL.value.trim(),
           api_keys: keys.value.split("\n").map(k => k.trim()).filter(Boolean),
           models,
           rpm: Number(rpm.value) || 0,
@@ -1831,7 +1857,7 @@ function renderUsage() {
 function renderKeys() {
   if (!adminData) return;
   const wrap = $("keys-table"); wrap.textContent = "";
-  wrap.append(table(["Label", "Key", "Source", ""],
+  wrap.append(table(["Label", "Key", "Budget today", "Source", ""],
     adminData.keys.map(k => {
       const actions = el("span", "toolbar");
       if (k.source === "overlay") {
@@ -1854,21 +1880,83 @@ function renderKeys() {
       label.append(document.createTextNode(k.label || "—"));
       if (k.created_at) label.append(el("span", "sub",
         new Date(k.created_at).toLocaleDateString()));
-      return [label, el("span", "mono", k.masked), k.source, actions];
+      const budget = k.daily_token_budget
+        ? (k.used_today || 0) + " / " + k.daily_token_budget + " tokens"
+        : "unlimited";
+      if (k.source === "overlay") {
+        const setBudget = el("button", "btn small", "Set budget");
+        setBudget.type = "button";
+        setBudget.addEventListener("click", () => openBudgetModal(k));
+        actions.prepend(setBudget);
+      }
+      return [label, el("span", "mono", k.masked), budget, k.source, actions];
     }), "No API keys. Create one above.", true));
+}
+function openBudgetModal(k) {
+  const form = el("div", "form-grid");
+  const budget = numberInput(k.daily_token_budget || 0);
+  const error = el("p", "form-error full"); error.hidden = true;
+  form.append(field("Daily token budget", budget, "0 = unlimited. Resets at UTC midnight.", true), error);
+  openModal("Set budget", form, [
+    { label: "Cancel", onClick: close => close() },
+    { label: "Save budget", primary: true, onClick: async (close, btn) => {
+        btn.disabled = true;
+        const { status, error: msg } = await apiCall(
+          "/admin/keys/" + encodeURIComponent(k.id) + "/budget", "PUT",
+          { daily_token_budget: Number(budget.value) || 0 });
+        if (status >= 400) { error.textContent = msg; error.hidden = false; btn.disabled = false; return; }
+        close(); showBanner("ok", "Budget saved."); await refreshNow();
+      } }
+  ]);
+}
+function renderAlerts() {
+  const wrap = $("alerts-form"); if (!wrap || !adminData) return;
+  if (wrap.dataset.rendered) return;
+  wrap.dataset.rendered = "1";
+  const a = adminData.alerts || {};
+  const form = el("div", "form-grid");
+  const url = textInput("", a.webhook_url_set ? "saved — leave empty to keep" : "https://discord.com/api/webhooks/…");
+  const formatDD = makeDropdown({ options: ["generic", "discord", "telegram"], value: a.format || "generic" });
+  const chatID = textInput(a.telegram_chat_id || "", "telegram chat id");
+  const minFails = numberInput(a.min_consecutive_failures || 3);
+  const cooldown = numberInput(a.cooldown_minutes || 60);
+  const save = el("button", "btn primary", "Save alerts"); save.type = "button";
+  const error = el("p", "form-error full"); error.hidden = true;
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    const { status, error: msg } = await apiCall("/admin/alerts", "PUT", {
+      webhook_url: url.value.trim(), keep_webhook_url: !url.value.trim() && !!a.webhook_url_set, format: formatDD.value,
+      telegram_chat_id: chatID.value.trim(),
+      min_consecutive_failures: Number(minFails.value) || 3,
+      cooldown_minutes: Number(cooldown.value) || 60 });
+    save.disabled = false;
+    if (status >= 400) { error.textContent = msg; error.hidden = false; return; }
+    error.hidden = true; showBanner("ok", "Alerts saved.");
+  });
+  form.append(
+    field("Webhook URL", url, "Empty disables alerts. Discord webhook, Telegram bot sendMessage URL, or any generic endpoint.", true),
+    field("Format", formatDD.root, "Payload shape."),
+    field("Telegram chat id", chatID, "Telegram format only."),
+    field("Min consecutive failures", minFails, "Failures before provider_down fires."),
+    field("Cooldown minutes", cooldown, "Anti-spam between outages."));
+  const row = el("div", "field full"); row.append(save);
+  form.append(row, error);
+  wrap.append(form);
 }
 function openKeyModal() {
   const form = el("div", "form-grid");
   const label = textInput("", "phone, laptop, bot…");
+  const budget = numberInput(0);
   const error = el("p", "form-error full"); error.hidden = true;
-  form.append(field("Label", label, "Optional, so you remember where this key is used.", true), error);
+  form.append(field("Label", label, "Optional, so you remember where this key is used.", true),
+    field("Daily token budget", budget, "0 = unlimited.", true), error);
   openModal("Create API key", form, [
     { label: "Cancel", onClick: close => close() },
     { label: "Create key", primary: true, onClick: async (close, btn) => {
         btn.disabled = true; error.hidden = true;
         try {
           const { status, data, error: msg } = await apiCall("/admin/keys", "POST",
-            { label: label.value.trim() });
+            { label: label.value.trim(), daily_token_budget: Number(budget.value) || 0 });
           if (status >= 400) throw new Error(msg);
           close();
           const body = el("div");

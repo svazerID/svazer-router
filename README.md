@@ -49,8 +49,11 @@ sees one clean answer.
 
 ## Quickstart
 
-Requires Go 1.23+ to build from source; no prebuilt binaries are published
-yet.
+Prebuilt binaries for Linux, macOS and Windows (amd64 + arm64) are on the
+[Releases](https://github.com/svazerID/svazer-router/releases) page with
+SHA-256 checksums, or pull the Docker image:
+`docker pull ghcr.io/svazerid/svazer-router:latest`. Building from source
+needs Go 1.23+.
 
 ```sh
 git clone https://github.com/svazerID/svazer-router.git
@@ -100,7 +103,7 @@ server:
 ```
 
 ```sh
-docker build -t svazer-router .
+docker build -t svazer-router .  # or: docker pull ghcr.io/svazerid/svazer-router:latest
 docker run --rm -p 8787:8787 --env-file .env \
   -v "$PWD/config.yaml:/config/config.yaml:ro" svazer-router
 ```
@@ -168,6 +171,19 @@ Two strategy details worth knowing:
 - A `weight` of 0 means "inherit": the chain entry falls back to the
   provider's weight, then to 1. Weight never disables a route; remove the
   entry from the chain to disable it.
+
+Native Anthropic and Gemini providers work too: set `type: anthropic`
+(base URL like `https://api.anthropic.com/v1`) or `type: gemini`
+(`https://generativelanguage.googleapis.com/v1beta`) on a provider and the
+router translates OpenAI-format client requests — including streaming —
+to `/messages` or `generateContent` and back. They join combos and
+fallback like any other provider. Text, tool calls (`tools`,
+`tool_choice`, assistant `tool_calls`, `tool` results, streaming tool-call
+deltas) and images (`image_url` data URIs and http(s) URLs) are translated
+both ways. Gemini has no tool-call ids, so the router synthesizes
+`call_<name>_<n>` ids; Gemini http(s) images go as `fileData` URIs, which
+some Gemini models only accept for supported file hosts — data URIs are
+the portable path.
 
 ## How fallback decides
 
@@ -277,6 +293,45 @@ API Keys with source `generated`; it cannot be revoked from the
 dashboard — set `auth.router_keys` in the config to replace it.
 Do not expose the dashboard beyond localhost without TLS in front of it
 (reverse proxy or tunnel), exactly like the admin endpoints themselves.
+
+Embeddings: `POST /v1/embeddings` routes through the same combos and
+fallback (OpenAI `/embeddings`, Gemini `embedContent` translated;
+Anthropic providers are skipped — no embeddings API).
+
+## Health probes
+
+`server.health_probe_seconds: 300` enables scheduled probes of every
+provider's `/models` endpoint, once per API key. A failing key is
+disabled (401/403/402) or cooled per route while healthy keys keep the
+provider usable; per-key results show in the dashboard. Probe failures
+count toward the alert threshold like real attempts —
+so sickness is visible before a real request discovers it. Off by
+default. Quota/free-tier/sign-up error walls are classified
+`quota_exhausted` with a 15-minute cooldown and fallback, whatever HTTP
+status they arrive with.
+
+## Per-key daily budgets
+
+Dashboard-created API keys can carry a daily token budget (set at creation
+or later in API Keys). Usage counts provider-reported tokens per UTC day,
+persisted with the usage file; once spent, requests get `429
+budget_exceeded` until UTC midnight. `0` means unlimited. Requests
+reserve an estimate (prompt size + `max_tokens`, default 1024) atomically
+before the upstream call and settle to actual tokens after, so parallel
+requests cannot collectively overshoot; a lone request may still cross
+the line once mid-flight — the next one is refused. Gemini embeddings
+count `usageMetadata` when present, else an estimate of ~4 chars/token.
+
+## Alerts
+
+Set `alerts.webhook_url` (or use the dashboard) and the router POSTs one
+`provider_down` alert after a route (provider+model) fails
+`min_consecutive_failures` (default 3) attempts in a row — one failure
+never alerts — then one `provider_recovered` when that route succeeds
+again. Anti-spam is per route: `cooldown_minutes` (default 60) spaces
+outages of the same route, other routes alert independently. Formats: `generic` JSON, `discord` (`{"content": ...}`), and
+`telegram` (`{"chat_id": ..., "text": ...}` to your bot's sendMessage URL).
+Payloads carry provider/model/reason only, never keys or prompts.
 
 ## Security notes
 

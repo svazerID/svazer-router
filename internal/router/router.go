@@ -33,6 +33,8 @@ type Router struct {
 	version    string
 	states     *stateStore
 	reqLog     *requestLog
+	alerts     *alertState
+	probes     *probeStore
 	usage      *usageStore
 	client     *http.Client
 	logger     *slog.Logger
@@ -73,6 +75,8 @@ func New(cfg *config.Config, configPath, version string, logger *slog.Logger) *R
 		version:    version,
 		states:     newStateStore(),
 		reqLog:     newRequestLog(requestLogCapacity),
+		alerts:     newAlertState(),
+		probes:     &probeStore{m: map[string]probeResult{}},
 		usage:      newUsageStore(configPath),
 		// No total client timeout: streaming responses may legitimately run
 		// for minutes. Per-attempt timeouts are enforced with contexts.
@@ -108,6 +112,7 @@ func (r *Router) Handler() http.Handler {
 	mux.HandleFunc("GET /health", r.handleHealth)
 	mux.HandleFunc("GET /v1/models", r.handleModels)
 	mux.HandleFunc("POST /v1/chat/completions", r.handleChat)
+	mux.HandleFunc("POST /v1/embeddings", r.handleEmbeddings)
 	mux.HandleFunc("GET /admin/status", r.handleAdminStatus)
 	mux.HandleFunc("POST /admin/reload", r.handleAdminReload)
 	mux.HandleFunc("GET /admin/providers", r.handleAdminProviders)
@@ -120,10 +125,13 @@ func (r *Router) Handler() http.Handler {
 	mux.HandleFunc("PUT /admin/combos/{name}", r.handleAdminComboUpdate)
 	mux.HandleFunc("DELETE /admin/combos/{name}", r.handleAdminComboDelete)
 	mux.HandleFunc("GET /admin/usage", r.handleAdminUsage)
+	mux.HandleFunc("GET /admin/alerts", r.handleAdminAlerts)
+	mux.HandleFunc("PUT /admin/alerts", r.handleAdminAlertsUpdate)
 	mux.HandleFunc("POST /admin/playground", r.handleAdminPlayground)
 	mux.HandleFunc("GET /admin/keys", r.handleAdminKeys)
 	mux.HandleFunc("POST /admin/keys", r.handleAdminKeyCreate)
 	mux.HandleFunc("DELETE /admin/keys/{id}", r.handleAdminKeyDelete)
+	mux.HandleFunc("PUT /admin/keys/{id}/budget", r.handleAdminKeyBudget)
 	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
 		writeError(w, http.StatusNotFound, "not found: "+req.URL.Path, "invalid_request_error", "not_found")
 	})

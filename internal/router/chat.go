@@ -132,6 +132,8 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 	if !r.authorizeRouter(w, httpReq) {
 		return
 	}
+	clientKey := bearerToken(httpReq)
+	httpReq = httpReq.WithContext(context.WithValue(httpReq.Context(), clientKeyCtx{}, clientKey))
 	maxBody := int64(cfg.Server.MaxBodyMB) << 20
 	body, err := io.ReadAll(io.LimitReader(httpReq.Body, maxBody+1))
 	if err != nil {
@@ -149,6 +151,12 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error(), "invalid_request_error", "bad_request")
 		return
 	}
+	reservation, ok := r.reserveBudget(w, clientKey, estimateChatTokens(chatReq))
+	if !ok {
+		return
+	}
+	defer reservation.release()
+	httpReq = httpReq.WithContext(context.WithValue(httpReq.Context(), budgetReservationCtx{}, reservation))
 	r.serveChat(w, httpReq, chatReq, requestID, started)
 }
 
@@ -213,6 +221,12 @@ func (r *Router) serveChat(w http.ResponseWriter, httpReq *http.Request, chatReq
 			}
 			if outcome.fail == nil {
 				rs.recordSuccess(outcome.latency, outcome.tokens)
+				if res, _ := httpReq.Context().Value(budgetReservationCtx{}).(*budgetReservation); res != nil {
+					res.settle(r.now(), outcome.tokens)
+				} else if ck, _ := httpReq.Context().Value(clientKeyCtx{}).(string); ck != "" {
+					r.usage.addClientTokens(r.now(), ck, outcome.tokens)
+				}
+				r.noteAttemptSuccess(entry.Provider, entry.Model)
 				ks.mu.Lock()
 				ks.successes++
 				ks.mu.Unlock()
@@ -231,6 +245,7 @@ func (r *Router) serveChat(w http.ResponseWriter, httpReq *http.Request, chatReq
 				rs.recordBadRequest(fail.message)
 			} else {
 				rs.recordFailure(r.now(), fail.cooldown, fail.reason, fail.message)
+				r.noteAttemptFailure(entry.Provider, entry.Model, fail.reason, fail.message, r.consecFails(provider, entry, key))
 			}
 			ks.mu.Lock()
 			ks.failures++
@@ -503,7 +518,16 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 	secrets := append([]string{key}, provider.APIKeys...)
 	consec := r.consecFails(provider, entry, key)
 
-	body, err := chatReq.bodyForModel(entry.Model)
+	native := provider.Type == "anthropic" || provider.Type == "gemini"
+	var body []byte
+	var err error
+	endpoint := provider.BaseURL + "/chat/completions"
+	var nativeHeaders map[string]string
+	if native {
+		endpoint, body, nativeHeaders, err = nativeRequest(provider, entry, chatReq, key)
+	} else {
+		body, err = chatReq.bodyForModel(entry.Model)
+	}
 	if err != nil {
 		f := classifyInvalidResponse("could not encode upstream request", consec, r.rand01)
 		return attemptOutcome{fail: &f, latency: time.Since(started)}
@@ -524,7 +548,7 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 	}
 
 	upstreamReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost,
-		provider.BaseURL+"/chat/completions", bytes.NewReader(body))
+		endpoint, bytes.NewReader(body))
 	if err != nil {
 		f := classifyNetwork(err, consec, r.rand01)
 		return attemptOutcome{fail: &f, latency: time.Since(started)}
@@ -538,7 +562,13 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 	} else {
 		upstreamReq.Header.Set("Accept", "application/json")
 	}
-	if key != "" {
+	if native {
+		for name, value := range nativeHeaders {
+			if value != "" {
+				upstreamReq.Header.Set(name, value)
+			}
+		}
+	} else if key != "" {
 		upstreamReq.Header.Set("Authorization", "Bearer "+key)
 	}
 	upstreamReq.Header.Set("X-Request-Id", requestID)
@@ -564,7 +594,16 @@ func (r *Router) doAttempt(ctx context.Context, w http.ResponseWriter, chatReq *
 	}
 
 	if chatReq.stream {
+		if native {
+			if timer != nil {
+				timer.Stop()
+			}
+			return r.nativeStream(ctx, w, resp, provider, entry, secrets, attemptNo, started, consec, cancel)
+		}
 		return r.streamResponse(ctx, w, resp, provider, entry, secrets, attemptNo, started, timer, cancel, consec)
+	}
+	if native {
+		return r.nativeBuffered(ctx, w, resp, provider, entry, secrets, attemptNo, started, consec)
 	}
 	return r.bufferedResponse(ctx, w, resp, provider, entry, secrets, attemptNo, started, consec)
 }
