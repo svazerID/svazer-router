@@ -102,6 +102,7 @@ func (r *Router) Handler() http.Handler {
 	mux.HandleFunc("GET /dashboard", r.handleDashboard)
 	mux.HandleFunc("GET /landing", r.handleLandingRedirect)
 	mux.HandleFunc("GET /favicon.svg", r.handleFavicon)
+	mux.HandleFunc("GET /apple-touch-icon.png", r.handleAppleTouchIcon)
 	mux.HandleFunc("GET /og.png", r.handleOGImage)
 	mux.HandleFunc("GET /logo.jpg", r.handleLogo)
 	mux.HandleFunc("GET /health", r.handleHealth)
