@@ -47,6 +47,7 @@ type Config struct {
 	Auth      Auth             `yaml:"auth"`
 	Providers []Provider       `yaml:"providers"`
 	Combos    map[string]Combo `yaml:"combos"`
+	Alerts    Alerts           `yaml:"alerts"`
 
 	// LoadedAt is when this config was loaded; set by Load, not from YAML.
 	LoadedAt time.Time `yaml:"-"`
@@ -57,6 +58,15 @@ type Config struct {
 	// GeneratedKeys is set only when this Load generated a missing
 	// admin/router key on first run, so the caller prints it once.
 	GeneratedKeys *GeneratedKeys `yaml:"-"`
+}
+
+// Alerts configures provider down/recovered webhook notifications.
+type Alerts struct {
+	WebhookURL             string `yaml:"webhook_url" json:"webhook_url,omitempty"`
+	Format                 string `yaml:"format" json:"format,omitempty"` // generic|discord|telegram
+	TelegramChatID         string `yaml:"telegram_chat_id" json:"telegram_chat_id,omitempty"`
+	MinConsecutiveFailures int    `yaml:"min_consecutive_failures" json:"min_consecutive_failures,omitempty"`
+	CooldownMinutes        int    `yaml:"cooldown_minutes" json:"cooldown_minutes,omitempty"`
 }
 
 // Server holds HTTP listener settings.
@@ -425,6 +435,17 @@ func (c *Config) validate(allowMissingKeys bool) error {
 	}
 	if c.Server.MaxBodyMB > 1024 {
 		return fmt.Errorf("server.max_body_mb must not exceed 1024")
+	}
+	switch c.Alerts.Format {
+	case "", "generic", "discord", "telegram":
+	default:
+		return fmt.Errorf("alerts.format %q unknown (valid: generic, discord, telegram)", c.Alerts.Format)
+	}
+	if c.Alerts.WebhookURL != "" {
+		u, err := url.Parse(c.Alerts.WebhookURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("alerts.webhook_url must be an http(s) URL")
+		}
 	}
 	if c.Server.MaxBodyMB == 0 {
 		c.Server.MaxBodyMB = DefaultMaxBodyMB

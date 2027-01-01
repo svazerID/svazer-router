@@ -213,6 +213,7 @@ func (r *Router) serveChat(w http.ResponseWriter, httpReq *http.Request, chatReq
 			}
 			if outcome.fail == nil {
 				rs.recordSuccess(outcome.latency, outcome.tokens)
+				r.noteAttemptSuccess(entry.Provider, entry.Model)
 				ks.mu.Lock()
 				ks.successes++
 				ks.mu.Unlock()
@@ -231,6 +232,7 @@ func (r *Router) serveChat(w http.ResponseWriter, httpReq *http.Request, chatReq
 				rs.recordBadRequest(fail.message)
 			} else {
 				rs.recordFailure(r.now(), fail.cooldown, fail.reason, fail.message)
+				r.noteAttemptFailure(entry.Provider, entry.Model, fail.reason, fail.message, r.consecFails(provider, entry, key))
 			}
 			ks.mu.Lock()
 			ks.failures++

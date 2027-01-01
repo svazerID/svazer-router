@@ -33,6 +33,7 @@ type Router struct {
 	version    string
 	states     *stateStore
 	reqLog     *requestLog
+	alerts     *alertState
 	usage      *usageStore
 	client     *http.Client
 	logger     *slog.Logger
@@ -73,6 +74,7 @@ func New(cfg *config.Config, configPath, version string, logger *slog.Logger) *R
 		version:    version,
 		states:     newStateStore(),
 		reqLog:     newRequestLog(requestLogCapacity),
+		alerts:     newAlertState(),
 		usage:      newUsageStore(configPath),
 		// No total client timeout: streaming responses may legitimately run
 		// for minutes. Per-attempt timeouts are enforced with contexts.
@@ -120,6 +122,8 @@ func (r *Router) Handler() http.Handler {
 	mux.HandleFunc("PUT /admin/combos/{name}", r.handleAdminComboUpdate)
 	mux.HandleFunc("DELETE /admin/combos/{name}", r.handleAdminComboDelete)
 	mux.HandleFunc("GET /admin/usage", r.handleAdminUsage)
+	mux.HandleFunc("GET /admin/alerts", r.handleAdminAlerts)
+	mux.HandleFunc("PUT /admin/alerts", r.handleAdminAlertsUpdate)
 	mux.HandleFunc("POST /admin/playground", r.handleAdminPlayground)
 	mux.HandleFunc("GET /admin/keys", r.handleAdminKeys)
 	mux.HandleFunc("POST /admin/keys", r.handleAdminKeyCreate)

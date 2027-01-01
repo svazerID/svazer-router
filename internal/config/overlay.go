@@ -24,6 +24,7 @@ type Overlay struct {
 	RouterKeys       []OverlayKey     `json:"router_keys,omitempty"`
 	DeletedProviders []string         `json:"deleted_providers,omitempty"`
 	DeletedCombos    []string         `json:"deleted_combos,omitempty"`
+	Alerts           *Alerts          `json:"alerts,omitempty"`
 }
 
 // OverlayKey is one dashboard-generated router API key.
@@ -174,6 +175,9 @@ func mergeOverlay(cfg *Config, overlay *Overlay) {
 		cfg.Combos[name] = combo
 	}
 
+	if overlay.Alerts != nil {
+		cfg.Alerts = *overlay.Alerts
+	}
 	cfg.Auth.KeyMeta = nil
 	for _, k := range cfg.Auth.RouterKeys {
 		cfg.Auth.KeyMeta = append(cfg.Auth.KeyMeta, RouterKeyMeta{Source: "base", Key: k})

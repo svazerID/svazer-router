@@ -289,6 +289,16 @@ dashboard — set `auth.router_keys` in the config to replace it.
 Do not expose the dashboard beyond localhost without TLS in front of it
 (reverse proxy or tunnel), exactly like the admin endpoints themselves.
 
+## Alerts
+
+Set `alerts.webhook_url` (or use the dashboard) and the router POSTs one
+`provider_down` alert after `min_consecutive_failures` (default 3) failed
+attempts on a provider, then one `provider_recovered` when it succeeds
+again — never a stream of repeats; `cooldown_minutes` (default 60) spaces
+outages. Formats: `generic` JSON, `discord` (`{"content": ...}`), and
+`telegram` (`{"chat_id": ..., "text": ...}` to your bot's sendMessage URL).
+Payloads carry provider/model/reason only, never keys or prompts.
+
 ## Security notes
 
 - Keys live in environment variables or a gitignored `.env`; never commit
