@@ -177,8 +177,13 @@ Native Anthropic and Gemini providers work too: set `type: anthropic`
 (`https://generativelanguage.googleapis.com/v1beta`) on a provider and the
 router translates OpenAI-format client requests — including streaming —
 to `/messages` or `generateContent` and back. They join combos and
-fallback like any other provider. Text content is translated; tool calls
-and images through native providers are not yet.
+fallback like any other provider. Text, tool calls (`tools`,
+`tool_choice`, assistant `tool_calls`, `tool` results, streaming tool-call
+deltas) and images (`image_url` data URIs and http(s) URLs) are translated
+both ways. Gemini has no tool-call ids, so the router synthesizes
+`call_<name>_<n>` ids; Gemini http(s) images go as `fileData` URIs, which
+some Gemini models only accept for supported file hosts — data URIs are
+the portable path.
 
 ## How fallback decides
 
