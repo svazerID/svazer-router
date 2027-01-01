@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Svazer Router — one endpoint, every model</title>
+<meta name="description" content="OpenAI-compatible LLM combo router: automatic fallback, rate-limit cooldowns, and API-key rotation in one self-hosted Go binary.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/favicon.svg">
+<meta property="og:title" content="Svazer Router">
+<meta property="og:description" content="One endpoint. Every model. Zero dead ends.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="/">
+<meta property="og:image" content="/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Svazer Router">
+<meta name="twitter:description" content="One endpoint. Every model. Zero dead ends.">
+<meta name="twitter:image" content="/og.png">
+<style nonce="__NONCE__">
+:root{--bg:#000;--panel:#0a0a0a;--line:#262626;--line2:#3a3a3a;--text:#fafafa;--muted:#a8a8a8;--faint:#8f8f8f;--bad:#ff3b30;--edge:#737373;--panel2:#141414;--pad:clamp(20px,5vw,72px)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+::selection{background:#fafafa;color:#000}
+a{color:var(--text)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px var(--pad);background:rgba(0,0,0,.92);border-bottom:1px solid var(--line)}
+nav img{width:34px;height:34px;object-fit:cover;mix-blend-mode:screen}
+nav .brand{font-weight:800;letter-spacing:-.02em;font-size:17px;white-space:nowrap}
+nav .brand span{color:var(--muted);font-weight:600}
+nav .sp{flex:1}
+nav a.link{color:var(--text);text-decoration:none;font-size:12px;letter-spacing:.12em;font-weight:700;padding:11px 14px;min-height:44px;display:inline-flex;align-items:center;border:1px solid var(--edge);background:var(--panel2)}
+nav a.link:hover{border-color:var(--text)}
+nav a.cta{font-size:12px;font-weight:800;letter-spacing:.12em;text-decoration:none;background:var(--text);color:#000;padding:12px 18px;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
+nav a.cta:hover{opacity:.85}
+@media(max-width:760px){nav a.link{display:none}nav a.cta{padding:11px 13px;font-size:11px;letter-spacing:.08em}nav .brand{font-size:15px}}
+header{position:relative;padding:52px var(--pad) 40px;border-bottom:1px solid var(--line);overflow:hidden;min-height:calc(100svh - 55px)}
+#graph{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hero-in{position:relative;z-index:2}
+.kicker{display:flex;align-items:center;gap:12px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;letter-spacing:.32em;font-weight:700;white-space:nowrap}
+.kicker i{width:11px;height:11px;background:var(--muted);border-radius:50%;flex:none}
+@media(max-width:640px){.kicker{font-size:10.5px;letter-spacing:.17em}}
+.mega-wrap{position:relative;margin-top:34px}
+svg.mega{display:block;height:auto}
+svg.mega.solid{width:min(640px,64vw);fill:var(--text)}
+svg.mega.outline{width:min(680px,68vw);fill:none;stroke:var(--text);stroke-width:14;margin-top:6px}
+@media(max-width:640px){svg.mega.solid{width:66vw}svg.mega.outline{width:70vw;stroke-width:16}}
+@media(max-width:640px){}
+.promise{font-size:clamp(26px,4.6vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.25;margin:44px 0 18px;max-width:20ch}
+.sub{color:var(--muted);max-width:58ch;font-size:clamp(16px,2vw,19px)}
+.actions{display:flex;flex-wrap:wrap;gap:14px;margin:44px 0 8px}
+.actions a{font-size:17px;font-weight:800;text-decoration:none;background:var(--text);color:#000;border:2px solid var(--text);padding:15px 26px;min-height:56px;display:inline-flex;align-items:center;gap:12px}
+.actions a:hover{opacity:.85}
+.actions a.ghost{background:var(--panel2);color:var(--text);border-color:var(--edge)}
+.actions a.ghost:hover{border-color:var(--text);opacity:1}
+.endpoint{margin-top:48px;border-top:1px solid var(--line);padding-top:22px;color:var(--muted);font-size:14px;display:grid;gap:12px;letter-spacing:.04em}
+.endpoint b{color:var(--text)}
+section{padding:60px var(--pad);border-bottom:1px solid var(--line);scroll-margin-top:64px}
+.sec-head{display:flex;align-items:center;gap:clamp(16px,4vw,44px);margin-bottom:30px;border-top:3px solid var(--text);padding-top:28px}
+svg.sec-num{width:clamp(52px,7vw,84px);height:auto;flex:none;fill:none;stroke:var(--faint);stroke-width:26}
+h2{font-size:clamp(34px,6.4vw,64px);letter-spacing:-.02em;line-height:1.02;font-weight:900;text-transform:uppercase}
+.log{background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 calc(-1*var(--pad));padding:24px var(--pad);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:clamp(12.5px,3.2vw,16px);line-height:1.95;overflow-wrap:anywhere}
+.log .cap{color:var(--muted);letter-spacing:.18em;font-size:13px;margin-bottom:18px}
+.log .cap i{display:inline-block;width:13px;height:13px;border:2px solid var(--edge);border-radius:50%;margin-right:14px;vertical-align:-2px}
+.log .dim{color:var(--muted)} .log .err{color:#ff6b61;font-weight:700} .log .ok{color:var(--text);font-weight:800}
+.log .line{opacity:.9;transition:opacity .4s} .log .line.on{opacity:1}
+.cursor{display:inline-block;width:11px;height:20px;background:var(--faint);vertical-align:-3px;margin-left:10px;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.rows{margin-top:8px}
+.row{display:grid;grid-template-columns:110px 1fr;gap:8px 28px;padding:34px 6px;border-bottom:1px solid var(--line);transition:background .18s,color .18s}
+.row .tag{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--muted);font-size:15px;letter-spacing:.08em;padding-top:8px}
+.row h3{font-size:clamp(24px,4vw,38px);font-weight:900;letter-spacing:-.015em;text-transform:uppercase;line-height:1.1}
+.row p{grid-column:2;color:var(--muted);max-width:62ch;font-size:clamp(16px,2vw,19px)}
+.row .meta{grid-column:2;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;letter-spacing:.18em;color:var(--muted)}
+@media(hover:hover){.row:hover{background:var(--text);color:#000}.row:hover p,.row:hover .tag,.row:hover .meta{color:#262626}}
+@media(max-width:640px){.row{grid-template-columns:58px 1fr;gap:6px 12px;padding:26px 2px}.row p{font-size:16px}.row .tag{font-size:13px}}
+.tabs{display:flex;gap:10px;flex-wrap:wrap}
+.tabs button{appearance:none;border:1px solid var(--edge);background:var(--panel2);color:var(--text);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;letter-spacing:.1em;font-weight:700;padding:12px 20px;min-height:48px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--text);color:#000;border-color:var(--text)}
+.codebox{position:relative;background:var(--panel);margin:0 calc(-1*var(--pad));padding:8px var(--pad) 22px}
+.codebox pre{padding:56px 0 6px;overflow-x:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.75;color:#e5e5e5;scrollbar-color:#3a3a3a #0a0a0a}
+@media(max-width:640px){.codebox pre{font-size:12px}}
+.copy{position:absolute;top:16px;right:var(--pad);appearance:none;border:1px solid var(--edge);background:var(--panel2);color:var(--text);font:inherit;font-size:13px;font-weight:700;padding:10px 16px;min-height:44px;cursor:pointer}
+.sample{display:inline-block;border:2px dashed var(--muted);background:var(--panel2);padding:9px 16px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;letter-spacing:.22em;color:var(--muted);margin-bottom:24px}
+.chart-legend{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--muted);font-size:15px;margin-bottom:10px}
+.chart-legend b{color:var(--text)}
+.chart-head{display:flex;justify-content:flex-end;gap:10px;margin-bottom:12px}
+.chart-head button{appearance:none;border:1px solid var(--edge);background:var(--panel2);color:var(--text);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;letter-spacing:.18em;font-weight:700;padding:12px 20px;min-height:48px;cursor:pointer}
+.chart-head button[aria-pressed="true"]{background:var(--text);color:#000;border-color:var(--text)}
+.chart-band{background:var(--panel);margin:0 calc(-1*var(--pad));padding:26px var(--pad) 16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#chart{width:100%;height:auto;display:block;touch-action:pan-y}
+.tip{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--muted);min-height:20px;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);border-left:1px solid var(--line);margin-top:44px}
+@media(min-width:860px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:26px 20px}
+.stat svg{height:clamp(56px,9vw,92px);width:auto;display:block;margin-bottom:20px}
+.stat svg.solid{fill:var(--text)}
+.stat svg.outline{fill:none;stroke:var(--text);stroke-width:34}
+.stat span{color:var(--muted);font-size:15px;line-height:1.5;display:block;max-width:26ch}
+details{border:1px solid var(--edge);background:var(--panel2);margin-bottom:12px}
+summary{cursor:pointer;font-weight:800;font-size:clamp(18px,3vw,24px);padding:21px 18px;min-height:56px;list-style:none;display:flex;justify-content:space-between;gap:20px;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--text);font-size:30px;font-weight:400;flex:none}
+details[open] summary::after{content:"×"}
+summary:hover{background:var(--panel2)}
+details p{color:var(--muted);padding:0 18px 22px;max-width:64ch;font-size:17px}
+.final{padding:72px var(--pad) 56px}
+.final svg{display:block;height:auto}
+.final svg.solid{width:min(520px,58vw);fill:var(--text)}
+.final svg.outline{width:min(860px,92vw);fill:none;stroke:var(--text);stroke-width:11;margin-top:8px}
+footer{border-top:1px solid var(--line);padding:36px var(--pad) 44px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;display:grid;gap:16px}
+footer .frow{display:flex;align-items:center;gap:clamp(24px,8vw,120px);flex-wrap:wrap}
+footer img{width:96px;height:auto;mix-blend-mode:screen}
+footer a{color:var(--text);text-decoration:none;border:1px solid var(--edge);background:var(--panel2);padding:11px 18px;min-height:48px;display:inline-flex;align-items:center;font-weight:700}
+footer a:hover{border-color:var(--text)}
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
+.reveal.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.reveal{opacity:1;transform:none;transition:none}.log .line{opacity:1;transition:none}.cursor{animation:none}}
+</style>
+</head>
+<body>
+<nav>
+  <img src="/logo.jpg" alt="svazer logo" width="34" height="34">
+  <div class="brand">svazer <span>/ router</span></div>
+  <div class="sp"></div>
+  <a class="link" href="#how">HOW</a>
+  <a class="link" href="#features">FEATURES</a>
+  <a class="link" href="#code">CODE</a>
+  <a class="link" href="#usage">USAGE</a>
+  <a class="link" href="#faq">FAQ</a>
+  <a class="cta" href="/dashboard">OPEN DASHBOARD</a>
+</nav>
+
+<header>
+  <canvas id="graph" aria-hidden="true"></canvas>
+  <div class="hero-in">
+    <p class="kicker"><i></i><span id="kicker">429 HANDLED · FALLBACK READY</span></p>
+    <div class="mega-wrap">
+      <h1 class="sr-only">Svazer Router</h1>
+      <svg class="mega solid" viewBox="0 0 3734 714" role="img" aria-label="SVAZER" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M544 217Q544 159 514.5 107.0Q485 55 423.5 22.5Q362 -10 264 -10Q215 -10 178.5 -5.5Q142 -1 110.0 9.0Q78 19 44 35V207Q102 178 161.0 162.5Q220 147 268 147Q311 147 331.0 162.0Q351 177 351 200Q351 228 321.5 245.5Q292 263 222 294Q169 319 130.0 346.5Q91 374 70.0 414.0Q49 454 49 515Q49 584 83.0 630.5Q117 677 177.5 700.5Q238 724 318 724Q388 724 444.0 708.5Q500 693 544 673L485 524Q439 545 394.5 557.5Q350 570 312 570Q275 570 257.5 557.0Q240 544 240 524Q240 507 253.0 494.0Q266 481 296.5 465.5Q327 450 380 426Q432 403 468.5 375.5Q505 348 524.5 310.5Q544 273 544 217Z"/><path transform="translate(557 0)" d="M694 714 460 0H233L0 714H217L314 352Q319 332 326.0 300.0Q333 268 339.5 236.0Q346 204 347 184Q349 204 354.5 235.5Q360 267 366.5 298.5Q373 330 379 350L478 714Z"/><path transform="translate(1231 0)" d="M515 0 480 134H248L212 0H0L233 717H490L726 0ZM409 409Q404 428 395.0 463.5Q386 499 377.0 537.0Q368 575 363 599Q359 575 350.5 539.0Q342 503 333.5 468.0Q325 433 319 409L288 292H440Z"/><path transform="translate(1937 0)" d="M586 0H30V119L339 558H37V714H578V595L269 156H586Z"/><path transform="translate(2528 0)" d="M501 0H77V714H501V559H270V447H484V292H270V157H501Z"/><path transform="translate(3057 0)" d="M311 714Q602 714 602 503Q602 438 569.5 390.5Q537 343 481 311L689 0H470L319 260H270V0H77V714ZM308 568H270V405H306Q350 405 378.5 424.5Q407 444 407 494Q407 529 384.0 548.5Q361 568 308 568Z"/></g></svg>
+      <svg class="mega outline" viewBox="0 0 3948 714" role="img" aria-label="ROUTER" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M311 714Q602 714 602 503Q602 438 569.5 390.5Q537 343 481 311L689 0H470L319 260H270V0H77V714ZM308 568H270V405H306Q350 405 378.5 424.5Q407 444 407 494Q407 529 384.0 548.5Q361 568 308 568Z"/><path transform="translate(657 0)" d="M745 358Q745 247 709.5 164.5Q674 82 597.5 36.0Q521 -10 398 -10Q278 -10 201.0 36.0Q124 82 87.5 165.0Q51 248 51 359Q51 470 88.0 552.5Q125 635 202.0 680.0Q279 725 399 725Q521 725 597.5 679.5Q674 634 709.5 551.5Q745 469 745 358ZM254 358Q254 261 287.5 206.0Q321 151 398 151Q478 151 510.0 206.0Q542 261 542 358Q542 455 510.0 511.0Q478 567 399 567Q320 567 287.0 511.0Q254 455 254 358Z"/><path transform="translate(1434 0)" d="M684 284Q684 149 607.5 69.5Q531 -10 376 -10Q228 -10 150.5 65.5Q73 141 73 280V714H267V295Q267 219 295.5 185.0Q324 151 379 151Q438 151 464.5 185.5Q491 220 491 296V714H684Z"/><path transform="translate(2171 0)" d="M392 0H199V556H25V714H566V556H392Z"/><path transform="translate(2742 0)" d="M501 0H77V714H501V559H270V447H484V292H270V157H501Z"/><path transform="translate(3271 0)" d="M311 714Q602 714 602 503Q602 438 569.5 390.5Q537 343 481 311L689 0H470L319 260H270V0H77V714ZM308 568H270V405H306Q350 405 378.5 424.5Q407 444 407 494Q407 529 384.0 548.5Q361 568 308 568Z"/></g></svg>
+    </div>
+    <p class="promise">One endpoint. Every model. Zero dead ends.</p>
+    <p class="sub">An OpenAI-compatible combo router. Point your client at one base URL and one key — behind it, a chain of providers walks until one answers. Rate-limited? It cools down and the next route takes over.</p>
+    <div class="actions">
+      <a href="/dashboard">Open dashboard <span aria-hidden="true">→</span></a>
+      <a class="ghost" href="https://github.com/svazerID/svazer-router">View on GitHub <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="endpoint mono">
+      <div><b>POST</b> /v1/chat/completions</div>
+      <div>model <b>combo:utama</b></div>
+      <div><b>X-Router-Attempts</b> on every reply</div>
+      <div>self-hosted · MIT</div>
+    </div>
+  </div>
+</header>
+
+<section id="how" class="reveal">
+  <div class="sec-head"><svg class="sec-num" viewBox="0 0 1152 714" role="img" aria-label="01" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M551 356Q551 242 526.5 160.0Q502 78 445.5 34.0Q389 -10 293 -10Q159 -10 97.0 87.0Q35 184 35 356Q35 472 59.5 554.0Q84 636 141.0 680.0Q198 724 293 724Q427 724 489.0 627.0Q551 530 551 356ZM227 356Q227 251 240.0 197.5Q253 144 293 144Q333 144 346.0 197.0Q359 250 359 356Q359 462 346.0 516.0Q333 570 293 570Q253 570 240.0 516.0Q227 462 227 356Z"/><path transform="translate(566 0)" d="M460 0H264V353Q264 363 264.0 389.0Q264 415 265.0 447.0Q266 479 267 504Q254 489 243.5 478.0Q233 467 222 458L141 391L41 514L286 714H460Z"/></g></svg><h2>How it works</h2></div>
+  <div class="log" id="log" aria-label="Example request log">
+    <div class="cap"><i></i><i></i><i></i>ROUTER — LIVE LOG</div>
+    <div class="line">$ curl /v1/chat/completions&nbsp;&nbsp;model=<b>combo:utama</b></div>
+    <div class="line">→ model-1&nbsp;&nbsp;<span class="err">429 rate limited · cooling down</span></div>
+    <div class="line">→ fallback provider-b/model-2&nbsp;&nbsp;<span class="ok">200 ok</span><span class="cursor"></span></div>
+  </div>
+  <div class="rows">
+    <div class="row"><span class="tag">STEP 1</span><h3>Name a combo</h3><p>A virtual model like <span class="mono">combo:utama</span> backed by an ordered chain of public model names (alias or bare id — never provider/model) — priority, round-robin, or weighted.</p></div>
+    <div class="row"><span class="tag">STEP 2</span><h3>Failures reroute</h3><p>429, 5xx, timeouts, dead connections, even errors hidden inside HTTP 200 — the next route is tried automatically. A genuine bad request returns as-is.</p></div>
+    <div class="row"><span class="tag">STEP 3</span><h3>One reply back</h3><p>Your client sees a normal OpenAI-shaped response, plus X-Router-Provider and X-Router-Attempts headers naming who answered and how many tries it took.</p></div>
+  </div>
+</section>
+
+<section id="features" class="reveal">
+  <div class="sec-head"><svg class="sec-num" viewBox="0 0 1152 714" role="img" aria-label="02" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M551 356Q551 242 526.5 160.0Q502 78 445.5 34.0Q389 -10 293 -10Q159 -10 97.0 87.0Q35 184 35 356Q35 472 59.5 554.0Q84 636 141.0 680.0Q198 724 293 724Q427 724 489.0 627.0Q551 530 551 356ZM227 356Q227 251 240.0 197.5Q253 144 293 144Q333 144 346.0 197.0Q359 250 359 356Q359 462 346.0 516.0Q333 570 293 570Q253 570 240.0 516.0Q227 462 227 356Z"/><path transform="translate(566 0)" d="M548 0H30V127L204 303Q258 360 288.5 394.0Q319 428 331.0 452.0Q343 476 343 502Q343 534 322.5 548.0Q302 562 274 562Q240 562 206.0 543.0Q172 524 128 486L22 610Q54 639 90.5 665.0Q127 691 176.0 707.5Q225 724 296 724Q369 724 422.0 698.5Q475 673 504.5 629.0Q534 585 534 529Q534 467 511.5 418.5Q489 370 443.5 321.5Q398 273 330 211L278 164V159H548Z"/></g></svg><h2>Features</h2></div>
+  <div class="rows">
+    <div class="row"><span class="tag">F—01</span><h3>Auto-fallback</h3><p>Chains walk on 429, 5xx, timeout, connection failure, and malformed success. Streaming is validated on its first event before anything reaches your client.</p><span class="meta">PRIORITY / RR / WEIGHTED</span></div>
+    <div class="row"><span class="tag">F—02</span><h3>Anti-rate-limit</h3><p>Per-route cooldowns with exponential backoff, local RPM and concurrency caps per key, and full providers skipped instead of queued behind.</p><span class="meta">COOLDOWN · CAPS</span></div>
+    <div class="row"><span class="tag">F—03</span><h3>Key rotation</h3><p>Multiple keys per provider, rotated atomically. A 401/403/402 disables that key until its value changes — the rest keep serving.</p><span class="meta">MULTI-KEY</span></div>
+    <div class="row"><span class="tag">F—04</span><h3>Dashboard included</h3><p>Providers, combos, usage, API keys, playground, and request logs in the same binary. No prompt or key is ever stored in the log.</p><span class="meta">SAME BINARY</span></div>
+    <div class="row"><span class="tag">F—05</span><h3>Hot reload</h3><p>Config changes apply without dropping the endpoint. A broken config is rejected and the current one keeps serving.</p><span class="meta">YAML + ENV KEYS</span></div>
+  </div>
+</section>
+
+<section id="code" class="reveal">
+  <div class="sec-head"><svg class="sec-num" viewBox="0 0 1152 714" role="img" aria-label="03" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M551 356Q551 242 526.5 160.0Q502 78 445.5 34.0Q389 -10 293 -10Q159 -10 97.0 87.0Q35 184 35 356Q35 472 59.5 554.0Q84 636 141.0 680.0Q198 724 293 724Q427 724 489.0 627.0Q551 530 551 356ZM227 356Q227 251 240.0 197.5Q253 144 293 144Q333 144 346.0 197.0Q359 250 359 356Q359 462 346.0 516.0Q333 570 293 570Q253 570 240.0 516.0Q227 462 227 356Z"/><path transform="translate(566 0)" d="M524 559Q524 508 502.0 471.5Q480 435 444.5 411.5Q409 388 366 376V373Q452 363 498.5 321.5Q545 280 545 204Q545 146 513.5 97.0Q482 48 416.5 19.0Q351 -10 247 -10Q178 -10 129.0 0.5Q80 11 34 29V189Q81 165 130.0 153.5Q179 142 219 142Q290 142 315.5 162.0Q341 182 341 216Q341 240 328.5 257.5Q316 275 283.5 284.0Q251 293 189 293H145V438H190Q272 438 304.5 459.0Q337 480 337 513Q337 542 315.0 555.5Q293 569 257 569Q225 569 196.5 560.0Q168 551 147.0 540.5Q126 530 115 523L35 652Q79 682 136.5 703.0Q194 724 287 724Q397 724 460.5 680.0Q524 636 524 559Z"/></g></svg><h2>Code</h2></div>
+  <div class="tabs" role="tablist" aria-label="Code examples">
+    <button role="tab" aria-selected="true" data-tab="curl">curl</button>
+    <button role="tab" aria-selected="false" data-tab="yaml">config.yaml</button>
+    <button role="tab" aria-selected="false" data-tab="resp">response</button>
+  </div>
+  <div class="codebox">
+    <button class="copy" id="copy">Copy</button>
+    <pre id="codepane">curl https://router.example.com/v1/chat/completions \
+  -H "Authorization: Bearer $ROUTER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"combo:utama",
+       "messages":[{"role":"user","content":"hello"}]}'</pre>
+  </div>
+</section>
+
+<section id="usage" class="reveal">
+  <div class="sec-head"><svg class="sec-num" viewBox="0 0 1152 714" role="img" aria-label="04" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M551 356Q551 242 526.5 160.0Q502 78 445.5 34.0Q389 -10 293 -10Q159 -10 97.0 87.0Q35 184 35 356Q35 472 59.5 554.0Q84 636 141.0 680.0Q198 724 293 724Q427 724 489.0 627.0Q551 530 551 356ZM227 356Q227 251 240.0 197.5Q253 144 293 144Q333 144 346.0 197.0Q359 250 359 356Q359 462 346.0 516.0Q333 570 293 570Q253 570 240.0 516.0Q227 462 227 356Z"/><path transform="translate(566 0)" d="M571 138H492V0H302V138H17V280L314 714H492V282H571ZM302 365Q302 380 303.0 404.5Q304 429 305.0 449.0Q306 469 306 470H301Q291 448 283.5 434.0Q276 420 263 400L184 282H302Z"/></g></svg><h2>Usage</h2></div>
+  <span class="sample">SAMPLE DATA</span>
+  <p class="chart-legend">— <b id="legend-name">Requests</b> · peak <span id="legend-peak">70</span> <span id="legend-unit">requests</span> · hourly, sample data</p>
+  <div class="chart-head" role="group" aria-label="Chart metric">
+    <button id="m-req" aria-pressed="true">REQUESTS</button>
+    <button id="m-tok" aria-pressed="false">TOKENS</button>
+  </div>
+  <div class="chart-band">
+    <svg id="chart" viewBox="0 0 900 300" role="img" aria-label="Sample usage chart"></svg>
+    <p class="tip" id="tip">Touch or hover the chart.</p>
+  </div>
+  <div class="stats">
+    <div class="stat"><svg class="solid" viewBox="0 0 586 714" role="img" aria-label="1" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M460 0H264V353Q264 363 264.0 389.0Q264 415 265.0 447.0Q266 479 267 504Q254 489 243.5 478.0Q233 467 222 458L141 391L41 514L286 714H460Z"/></g></svg><span>single Go binary, standard library plus one YAML dependency</span></div>
+    <div class="stat"><svg class="outline" viewBox="0 0 586 714" role="img" aria-label="0" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M551 356Q551 242 526.5 160.0Q502 78 445.5 34.0Q389 -10 293 -10Q159 -10 97.0 87.0Q35 184 35 356Q35 472 59.5 554.0Q84 636 141.0 680.0Q198 724 293 724Q427 724 489.0 627.0Q551 530 551 356ZM227 356Q227 251 240.0 197.5Q253 144 293 144Q333 144 346.0 197.0Q359 250 359 356Q359 462 346.0 516.0Q333 570 293 570Q253 570 240.0 516.0Q227 462 227 356Z"/></g></svg><span>CDN requests — dashboard and this page ship inside the binary</span></div>
+    <div class="stat"><svg class="solid" viewBox="0 0 586 714" role="img" aria-label="3" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M524 559Q524 508 502.0 471.5Q480 435 444.5 411.5Q409 388 366 376V373Q452 363 498.5 321.5Q545 280 545 204Q545 146 513.5 97.0Q482 48 416.5 19.0Q351 -10 247 -10Q178 -10 129.0 0.5Q80 11 34 29V189Q81 165 130.0 153.5Q179 142 219 142Q290 142 315.5 162.0Q341 182 341 216Q341 240 328.5 257.5Q316 275 283.5 284.0Q251 293 189 293H145V438H190Q272 438 304.5 459.0Q337 480 337 513Q337 542 315.0 555.5Q293 569 257 569Q225 569 196.5 560.0Q168 551 147.0 540.5Q126 530 115 523L35 652Q79 682 136.5 703.0Q194 724 287 724Q397 724 460.5 680.0Q524 636 524 559Z"/></g></svg><span>strategies: priority, round-robin, weighted</span></div>
+    <div class="stat"><svg class="outline" viewBox="0 0 1718 714" role="img" aria-label="429" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M571 138H492V0H302V138H17V280L314 714H492V282H571ZM302 365Q302 380 303.0 404.5Q304 429 305.0 449.0Q306 469 306 470H301Q291 448 283.5 434.0Q276 420 263 400L184 282H302Z"/><path transform="translate(566 0)" d="M548 0H30V127L204 303Q258 360 288.5 394.0Q319 428 331.0 452.0Q343 476 343 502Q343 534 322.5 548.0Q302 562 274 562Q240 562 206.0 543.0Q172 524 128 486L22 610Q54 639 90.5 665.0Q127 691 176.0 707.5Q225 724 296 724Q369 724 422.0 698.5Q475 673 504.5 629.0Q534 585 534 529Q534 467 511.5 418.5Q489 370 443.5 321.5Q398 273 330 211L278 164V159H548Z"/><path transform="translate(1132 0)" d="M552 401Q552 274 514.0 181.5Q476 89 394.0 39.5Q312 -10 179 -10Q157 -10 128.0 -9.0Q99 -8 79 -5V148Q100 144 121.0 142.0Q142 140 170 140Q251 140 295.0 163.0Q339 186 357.0 227.0Q375 268 378 321H372Q353 285 321.0 261.5Q289 238 228 238Q138 238 84.5 298.5Q31 359 31 471Q31 590 98.5 657.0Q166 724 284 724Q359 724 419.5 690.0Q480 656 516.0 585.0Q552 514 552 401ZM289 570Q255 570 236.5 547.0Q218 524 218 473Q218 433 235.5 409.5Q253 386 287 386Q319 386 339.5 411.0Q360 436 360 464Q360 490 352.5 514.0Q345 538 329.5 554.0Q314 570 289 570Z"/></g></svg><span>rate-limited routes cool down and reroute</span></div>
+  </div>
+</section>
+
+<section id="faq" class="reveal">
+  <div class="sec-head"><svg class="sec-num" viewBox="0 0 1152 714" role="img" aria-label="05" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M551 356Q551 242 526.5 160.0Q502 78 445.5 34.0Q389 -10 293 -10Q159 -10 97.0 87.0Q35 184 35 356Q35 472 59.5 554.0Q84 636 141.0 680.0Q198 724 293 724Q427 724 489.0 627.0Q551 530 551 356ZM227 356Q227 251 240.0 197.5Q253 144 293 144Q333 144 346.0 197.0Q359 250 359 356Q359 462 346.0 516.0Q333 570 293 570Q253 570 240.0 516.0Q227 462 227 356Z"/><path transform="translate(566 0)" d="M324 468Q384 468 433.0 441.0Q482 414 511.0 363.0Q540 312 540 238Q540 118 468.0 54.0Q396 -10 250 -10Q126 -10 46 29V187Q84 170 137.0 156.0Q190 142 234 142Q287 142 316.0 165.0Q345 188 345 232Q345 273 315.5 296.0Q286 319 227 319Q200 319 174.5 313.5Q149 308 129 302L58 337L85 714H492V553H249L240 459Q256 462 272.5 465.0Q289 468 324 468Z"/></g></svg><h2>FAQ</h2></div>
+  <details><summary>Which providers work?</summary><p>Any OpenAI-compatible endpoint: you add the base URL and API keys in config or from the dashboard. Keys stay in environment variables or a local overlay file, never in the repo.</p></details>
+  <details><summary>Where do my keys live?</summary><p>In environment variables referenced from YAML, or in a local overlay file with 0600 permissions written by the dashboard. They are never returned by the API after saving.</p></details>
+  <details><summary>Combo vs. model — what's the difference?</summary><p>A model is one provider route. A combo is a virtual model backed by an ordered chain of routes; your client asks for the combo, the router walks the chain until one answers.</p></details>
+  <details><summary>What does it cost?</summary><p>Nothing. MIT license, self-hosted, one Go binary. You pay only your providers.</p></details>
+</section>
+
+<div class="final reveal">
+  <svg class="solid" viewBox="0 0 3291 714" role="img" aria-label="ROUTE" preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M311 714Q602 714 602 503Q602 438 569.5 390.5Q537 343 481 311L689 0H470L319 260H270V0H77V714ZM308 568H270V405H306Q350 405 378.5 424.5Q407 444 407 494Q407 529 384.0 548.5Q361 568 308 568Z"/><path transform="translate(657 0)" d="M745 358Q745 247 709.5 164.5Q674 82 597.5 36.0Q521 -10 398 -10Q278 -10 201.0 36.0Q124 82 87.5 165.0Q51 248 51 359Q51 470 88.0 552.5Q125 635 202.0 680.0Q279 725 399 725Q521 725 597.5 679.5Q674 634 709.5 551.5Q745 469 745 358ZM254 358Q254 261 287.5 206.0Q321 151 398 151Q478 151 510.0 206.0Q542 261 542 358Q542 455 510.0 511.0Q478 567 399 567Q320 567 287.0 511.0Q254 455 254 358Z"/><path transform="translate(1434 0)" d="M684 284Q684 149 607.5 69.5Q531 -10 376 -10Q228 -10 150.5 65.5Q73 141 73 280V714H267V295Q267 219 295.5 185.0Q324 151 379 151Q438 151 464.5 185.5Q491 220 491 296V714H684Z"/><path transform="translate(2171 0)" d="M392 0H199V556H25V714H566V556H392Z"/><path transform="translate(2742 0)" d="M501 0H77V714H501V559H270V447H484V292H270V157H501Z"/></g></svg>
+  <svg class="outline" viewBox="0 0 6593 714" role="img" aria-label="EVERYTHING." preserveAspectRatio="xMinYMid meet"><g transform="translate(0 714) scale(1 -1)"><path transform="translate(0 0)" d="M501 0H77V714H501V559H270V447H484V292H270V157H501Z"/><path transform="translate(529 0)" d="M694 714 460 0H233L0 714H217L314 352Q319 332 326.0 300.0Q333 268 339.5 236.0Q346 204 347 184Q349 204 354.5 235.5Q360 267 366.5 298.5Q373 330 379 350L478 714Z"/><path transform="translate(1203 0)" d="M501 0H77V714H501V559H270V447H484V292H270V157H501Z"/><path transform="translate(1732 0)" d="M311 714Q602 714 602 503Q602 438 569.5 390.5Q537 343 481 311L689 0H470L319 260H270V0H77V714ZM308 568H270V405H306Q350 405 378.5 424.5Q407 444 407 494Q407 529 384.0 548.5Q361 568 308 568Z"/><path transform="translate(2389 0)" d="M332 449 455 714H664L429 279V0H235V273L0 714H210Z"/><path transform="translate(3033 0)" d="M392 0H199V556H25V714H566V556H392Z"/><path transform="translate(3604 0)" d="M689 0H495V291H271V0H77V714H271V449H495V714H689Z"/><path transform="translate(4350 0)" d="M406 0H34V110L123 144V571L34 604V714H406V604L317 571V144L406 110Z"/><path transform="translate(4770 0)" d="M757 0H504L243 503H239Q241 480 243.0 447.5Q245 415 246.5 382.0Q248 349 248 322V0H77V714H329L589 218H592Q591 241 589.0 272.0Q587 303 586.0 335.0Q585 367 585 391V714H757Z"/><path transform="translate(5584 0)" d="M364 418H672V33Q617 14 545.5 2.0Q474 -10 396 -10Q293 -10 215.5 30.0Q138 70 94.5 152.0Q51 234 51 359Q51 471 94.0 553.0Q137 635 220.5 679.5Q304 724 426 724Q493 724 553.0 711.5Q613 699 657 679L596 528Q558 547 516.0 556.5Q474 566 427 566Q363 566 324.0 537.0Q285 508 267.5 460.0Q250 412 250 354Q250 254 292.0 201.5Q334 149 412 149Q429 149 453.5 151.5Q478 154 491 157V269H364Z"/><path transform="translate(6304 0)" d="M42 81Q42 133 72.5 154.0Q103 175 146 175Q187 175 216.5 154.0Q246 133 246 81Q246 32 216.5 10.0Q187 -12 146 -12Q103 -12 72.5 10.0Q42 32 42 81Z"/></g></svg>
+  <div class="actions">
+    <a href="/dashboard">Open dashboard <span aria-hidden="true">→</span></a>
+    <a class="ghost" href="https://github.com/svazerID/svazer-router">View on GitHub <span aria-hidden="true">↗</span></a>
+  </div>
+</div>
+
+<footer>
+  <div class="frow"><img src="/logo.jpg" alt="svazer logo"><span>svazer / router</span></div>
+  <div>MIT · self-hosted · one Go binary</div>
+  <div class="frow"><a href="/dashboard">Dashboard</a><a href="https://github.com/svazerID/svazer-router">GitHub</a></div>
+  <div>no prompts or keys are ever logged</div>
+</footer>
+
+<script nonce="__NONCE__">
+(function(){
+"use strict";
+var reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var phrases=["429 HANDLED · FALLBACK READY","KEYS ROTATE, DEAD KEYS DISABLE","ONE KEY · EVERY MODEL","COOLDOWN, THEN REROUTE"],pi=0,kick=document.getElementById("kicker");
+if(!reduced&&kick){setInterval(function(){pi=(pi+1)%phrases.length;kick.textContent=phrases[pi];},4200);}
+var els=document.querySelectorAll(".reveal");
+if(reduced||!("IntersectionObserver" in window)){els.forEach(function(e){e.classList.add("in");});}
+else{var io=new IntersectionObserver(function(en){en.forEach(function(x){if(x.isIntersecting){x.target.classList.add("in");io.unobserve(x.target);}});},{threshold:.1});els.forEach(function(e){io.observe(e);});}
+var lines=document.querySelectorAll("#log .line");
+function playLog(){lines.forEach(function(l,i){setTimeout(function(){l.classList.add("on");},reduced?0:400+i*800);});}
+if(reduced){playLog();}
+else{var io2=new IntersectionObserver(function(en){if(en[0].isIntersecting){playLog();setInterval(function(){lines.forEach(function(l){l.classList.remove("on");});playLog();},5600);io2.disconnect();}},{threshold:.3});io2.observe(document.getElementById("log"));}
+
+/* route river: full-bleed behind hero type, branches around the red 429 node */
+var cv=document.getElementById("graph"),ctx=cv.getContext("2d"),W=0,H=0,t0=performance.now(),scrollY0=0,smooth=0;
+function fit(){var r=cv.parentElement.getBoundingClientRect(),d=Math.min(1.5,window.devicePixelRatio||1);
+  W=r.width;H=r.height;cv.width=Math.round(W*d);cv.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);}
+fit();window.addEventListener("resize",function(){fit();if(reduced)draw(performance.now());});
+window.addEventListener("scroll",function(){scrollY0=window.scrollY;},{passive:true});
+function nodeX(){return W>760?W*0.80:W*0.86;}
+function nodeY(){return W>760?H*0.42:H*0.315;}
+function draw(now){
+  var t=reduced?3:(now-t0)/1000;
+  smooth+=(scrollY0-smooth)*(1-Math.exp(-16/120));
+  ctx.clearRect(0,0,W,H);
+  var nx=nodeX(),ny=nodeY()+smooth*0.04,bx=W>760?W*0.80:W*0.86,by=H*0.78+smooth*0.02;
+  var strands=9;
+  for(var s=0;s<strands;s++){
+    var baseY=H*(0.06+s*0.115),amp=14+((s*37)%23),ph=s*1.37;
+    ctx.beginPath();
+    for(var x=-20;x<=W+20;x+=14){
+      var y=baseY+Math.sin(x*0.004+t*0.55+ph)*amp+Math.sin(x*0.0016-t*0.3+ph*2)*amp*0.7;
+      /* branch around 429 node */
+      var dx=(x-nx)/130,dy=(baseY-ny)/90,g=Math.exp(-(dx*dx+dy*dy));
+      y+=(baseY<ny?-1:1)*g*46;
+      if(x===-20)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle=s%3===0?"rgba(250,250,250,.20)":"rgba(250,250,250,.10)";
+    ctx.lineWidth=1.4;ctx.stroke();
+    /* packets */
+    for(var p=0;p<2;p++){
+      var px=((t*36+s*173+p*W*0.47)%(W+80))-40;
+      var py=baseY+Math.sin(px*0.004+t*0.55+ph)*amp+Math.sin(px*0.0016-t*0.3+ph*2)*amp*0.7;
+      var ddx=(px-nx)/130,ddy=(baseY-ny)/90,gg=Math.exp(-(ddx*ddx+ddy*ddy));
+      py+=(baseY<ny?-1:1)*gg*46;
+      var near=Math.exp(-Math.pow((px-nx)/170,2)-Math.pow((py-ny)/170,2));
+      ctx.beginPath();ctx.arc(px,py,near>0.25?4:3,0,7);
+      ctx.fillStyle=near>0.25?"#ff3b30":"rgba(250,250,250,.75)";ctx.fill();
+    }
+  }
+  /* 429 node */
+  ctx.beginPath();ctx.arc(nx,ny,26,0,7);ctx.strokeStyle="#ff3b30";ctx.lineWidth=2.4;ctx.stroke();
+  ctx.beginPath();ctx.arc(nx,ny,5,0,7);ctx.fillStyle="#ff3b30";ctx.fill();
+  ctx.strokeStyle="#ff3b30";ctx.lineWidth=2;
+  [[-9,-9],[9,-9],[-9,9],[9,9]].forEach(function(o){ctx.beginPath();ctx.moveTo(nx,ny);ctx.lineTo(nx+o[0],ny+o[1]);ctx.stroke();});
+  /* 200 node */
+  ctx.beginPath();ctx.arc(bx,by,17,0,7);ctx.strokeStyle="rgba(250,250,250,.8)";ctx.lineWidth=2;ctx.stroke();
+  ctx.beginPath();ctx.arc(bx,by,4.5,0,7);ctx.fillStyle="#fafafa";ctx.fill();
+  if(W>760){
+    ctx.font="13px ui-monospace,monospace";ctx.textAlign="left";
+    ctx.fillStyle="#ff3b30";ctx.fillText("provider-a · 429 cooling",nx+38,ny+4);
+    ctx.fillStyle="#a8a8a8";ctx.fillText("provider-b · 200 ok",bx-150,by+4);
+  }
+  if(!reduced&&!document.hidden)requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&!reduced)requestAnimationFrame(draw);});
+
+/* code tabs */
+var samples={
+curl:'curl https://router.example.com/v1/chat/completions \\\n  -H "Authorization: Bearer $ROUTER_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"combo:utama",\n       "messages":[{"role":"user","content":"hello"}]}\'',
+yaml:'providers:\n  - name: provider-a\n    base_url: https://api.example.com/v1\n    api_keys: ["${PROVIDER_A_KEY}"]\n    models: [model-1]\ncombos:\n  combo:utama:\n    strategy: priority\n    chain: [model-1, model-2]',
+resp:'HTTP/1.1 200 OK\nX-Router-Provider: provider-b\nX-Router-Model: model-2\nX-Router-Attempts: 2\n\n{"choices":[{"message":\n  {"role":"assistant","content":"hello"}}]}'};
+var pane=document.getElementById("codepane"),cur="curl";
+document.querySelectorAll(".tabs button").forEach(function(b){b.addEventListener("click",function(){
+  document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-selected","false");});
+  b.setAttribute("aria-selected","true");cur=b.dataset.tab;pane.textContent=samples[cur];
+});});
+var copyBtn=document.getElementById("copy");
+copyBtn.addEventListener("click",function(){
+  function done(){copyBtn.textContent="Copied ✓";setTimeout(function(){copyBtn.textContent="Copy";},1600);}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(samples[cur]).then(done,done);}
+  else{var ta=document.createElement("textarea");ta.value=samples[cur];document.body.appendChild(ta);ta.select();try{document.execCommand("copy");}catch(e){}ta.remove();done();}
+});
+
+/* usage chart SVG, sample data */
+var req=[10,8,6,5,6,9,15,24,33,42,50,56,61,66,63,70,68,64,58,50,42,32,22,14];
+var tok=req.map(function(v,i){return v*(820+(i%5)*140);});
+var metric="req",chart=document.getElementById("chart"),tip=document.getElementById("tip"),hover=-1;
+var NS="http://www.w3.org/2000/svg";
+function el(name,attrs){var e=document.createElementNS(NS,name);for(var k in attrs)e.setAttribute(k,attrs[k]);return e;}
+function drawChart(){
+  while(chart.firstChild)chart.removeChild(chart.firstChild);
+  var data=metric==="req"?req:tok,max=Math.max.apply(null,data),w=900,h=300,padL=34,padR=20,padT=22,padB=38;
+  var defs=el("defs",{});
+  var grad=el("linearGradient",{id:"cg",x1:"0",y1:"0",x2:"0",y2:"1"});
+  var s1=el("stop",{offset:"0","stop-color":"#fafafa","stop-opacity":".28"});
+  var s2=el("stop",{offset:"1","stop-color":"#fafafa","stop-opacity":"0"});
+  grad.appendChild(s1);grad.appendChild(s2);defs.appendChild(grad);
+  var pat=el("pattern",{id:"hatch",width:"7",height:"7",patternTransform:"rotate(45)",patternUnits:"userSpaceOnUse"});
+  pat.appendChild(el("rect",{width:"7",height:"7",fill:"transparent"}));
+  pat.appendChild(el("line",{x1:"0",y1:"0",x2:"0",y2:"7",stroke:"rgba(250,250,250,.16)","stroke-width":"2"}));
+  defs.appendChild(pat);chart.appendChild(defs);
+  function X(i){return padL+(w-padL-padR)*i/(data.length-1);}
+  function Y(v){return h-padB-(h-padT-padB)*v/max;}
+  for(var g=0;g<4;g++){var gy=padT+(h-padT-padB)*g/3;
+    chart.appendChild(el("line",{x1:padL,y1:gy,x2:w-padR,y2:gy,stroke:"#3a3a3a","stroke-dasharray":"2 5"}));}
+  var pts=data.map(function(v,i){return X(i).toFixed(1)+","+Y(v).toFixed(1);}).join(" ");
+  var area=el("polygon",{points:padL+","+(h-padB)+" "+pts+" "+(w-padR)+","+(h-padB),fill:"url(#cg)"});
+  chart.appendChild(area);
+  var hatch=el("polygon",{points:padL+","+(h-padB)+" "+pts+" "+(w-padR)+","+(h-padB),fill:"url(#hatch)"});
+  chart.appendChild(hatch);
+  chart.appendChild(el("polyline",{points:pts,fill:"none",stroke:"#fafafa","stroke-width":"2.6","stroke-linejoin":"round"}));
+  data.forEach(function(v,i){chart.appendChild(el("circle",{cx:X(i),cy:Y(v),r:"3.4",fill:"#000",stroke:"#fafafa","stroke-width":"1.8"}));});
+  if(hover>=0){
+    chart.appendChild(el("line",{x1:X(hover),y1:padT,x2:X(hover),y2:h-padB,stroke:"#8f8f8f"}));
+    chart.appendChild(el("circle",{cx:X(hover),cy:Y(data[hover]),r:"6",fill:"#fafafa"}));
+  }
+  [["00:00",padL,"start"],["06:00",X(6),"middle"],["12:00",X(12),"middle"],["18:00",X(18),"middle"],["23:00",w-padR,"end"]].forEach(function(l){
+    var tx=el("text",{x:l[1],y:h-12,fill:"#8f8f8f","font-size":"15","font-family":"ui-monospace,monospace","text-anchor":l[2]});
+    tx.textContent=l[0];chart.appendChild(tx);
+  });
+  document.getElementById("legend-name").textContent=metric==="req"?"Requests":"Tokens";
+  document.getElementById("legend-peak").textContent=max.toLocaleString();
+  document.getElementById("legend-unit").textContent=metric==="req"?"requests":"tokens";
+}
+function setMetric(m){metric=m;document.getElementById("m-req").setAttribute("aria-pressed",m==="req");document.getElementById("m-tok").setAttribute("aria-pressed",m==="tok");hover=-1;tip.textContent="Touch or hover the chart.";drawChart();}
+document.getElementById("m-req").addEventListener("click",function(){setMetric("req");});
+document.getElementById("m-tok").addEventListener("click",function(){setMetric("tok");});
+function onPoint(ev){var r=chart.getBoundingClientRect(),x=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)/r.width*900;
+  var data=metric==="req"?req:tok,i=Math.round((x-34)/(900-54)*(data.length-1));i=Math.max(0,Math.min(data.length-1,i));hover=i;
+  tip.textContent=String(i).padStart(2,"0")+":00 · "+data[i].toLocaleString()+" "+(metric==="req"?"requests":"tokens")+" (sample)";
+  drawChart();}
+chart.addEventListener("pointermove",onPoint);chart.addEventListener("touchstart",onPoint,{passive:true});
+drawChart();
+})();
+</script>
+</body>
+</html>

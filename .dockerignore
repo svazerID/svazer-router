@@ -15,3 +15,5 @@ bin/
 coverage.out
 .local/
 *.log
+*.overlay.json
+*.usage.json

@@ -23,6 +23,12 @@ providers:
       - model-x
       - id: model-vision
         capabilities: [vision, tools, json]
+      # Optional unique call name. Public model names never carry the
+      # provider: clients call "fast-x" here, or the bare id otherwise.
+      # Public names must be unique and not collide with a combo name;
+      # duplicate bare ids need an alias on one of them.
+      - id: model-x-long-upstream-id
+        alias: fast-x
     rpm: 20            # local requests/minute cap per key (0 = unlimited)
     max_concurrent: 2  # local in-flight cap per key (0 = unlimited)
     timeout_seconds: 120

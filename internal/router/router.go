@@ -32,6 +32,8 @@ type Router struct {
 	configPath string
 	version    string
 	states     *stateStore
+	reqLog     *requestLog
+	usage      *usageStore
 	client     *http.Client
 	logger     *slog.Logger
 	startedAt  time.Time
@@ -70,6 +72,8 @@ func New(cfg *config.Config, configPath, version string, logger *slog.Logger) *R
 		configPath: configPath,
 		version:    version,
 		states:     newStateStore(),
+		reqLog:     newRequestLog(requestLogCapacity),
+		usage:      newUsageStore(configPath),
 		// No total client timeout: streaming responses may legitimately run
 		// for minutes. Per-attempt timeouts are enforced with contexts.
 		// Redirects are never followed: a 3xx from a provider is a failed
@@ -94,11 +98,31 @@ func New(cfg *config.Config, configPath, version string, logger *slog.Logger) *R
 // Handler returns the HTTP routing table.
 func (r *Router) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", r.handleLanding)
+	mux.HandleFunc("GET /dashboard", r.handleDashboard)
+	mux.HandleFunc("GET /landing", r.handleLandingRedirect)
+	mux.HandleFunc("GET /favicon.svg", r.handleFavicon)
+	mux.HandleFunc("GET /og.png", r.handleOGImage)
+	mux.HandleFunc("GET /logo.jpg", r.handleLogo)
 	mux.HandleFunc("GET /health", r.handleHealth)
 	mux.HandleFunc("GET /v1/models", r.handleModels)
 	mux.HandleFunc("POST /v1/chat/completions", r.handleChat)
 	mux.HandleFunc("GET /admin/status", r.handleAdminStatus)
 	mux.HandleFunc("POST /admin/reload", r.handleAdminReload)
+	mux.HandleFunc("GET /admin/providers", r.handleAdminProviders)
+	mux.HandleFunc("POST /admin/providers", r.handleAdminProviderCreate)
+	mux.HandleFunc("POST /admin/providers/test", r.handleAdminProviderTest)
+	mux.HandleFunc("PUT /admin/providers/{name}", r.handleAdminProviderUpdate)
+	mux.HandleFunc("DELETE /admin/providers/{name}", r.handleAdminProviderDelete)
+	mux.HandleFunc("GET /admin/combos", r.handleAdminCombos)
+	mux.HandleFunc("POST /admin/combos", r.handleAdminComboCreate)
+	mux.HandleFunc("PUT /admin/combos/{name}", r.handleAdminComboUpdate)
+	mux.HandleFunc("DELETE /admin/combos/{name}", r.handleAdminComboDelete)
+	mux.HandleFunc("GET /admin/usage", r.handleAdminUsage)
+	mux.HandleFunc("POST /admin/playground", r.handleAdminPlayground)
+	mux.HandleFunc("GET /admin/keys", r.handleAdminKeys)
+	mux.HandleFunc("POST /admin/keys", r.handleAdminKeyCreate)
+	mux.HandleFunc("DELETE /admin/keys/{id}", r.handleAdminKeyDelete)
 	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
 		writeError(w, http.StatusNotFound, "not found: "+req.URL.Path, "invalid_request_error", "not_found")
 	})
@@ -157,6 +181,7 @@ func (r *Router) WatchConfig(ctx context.Context) {
 	}
 	lastConfigMod := modTime(r.configPath)
 	lastDotEnvMod := modTime(config.DotEnvPath(r.configPath))
+	lastOverlayMod := modTime(config.OverlayPath(r.configPath))
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -166,10 +191,11 @@ func (r *Router) WatchConfig(ctx context.Context) {
 		case <-ticker.C:
 			configMod := modTime(r.configPath)
 			dotEnvMod := modTime(config.DotEnvPath(r.configPath))
-			if configMod.Equal(lastConfigMod) && dotEnvMod.Equal(lastDotEnvMod) {
+			overlayMod := modTime(config.OverlayPath(r.configPath))
+			if configMod.Equal(lastConfigMod) && dotEnvMod.Equal(lastDotEnvMod) && overlayMod.Equal(lastOverlayMod) {
 				continue
 			}
-			lastConfigMod, lastDotEnvMod = configMod, dotEnvMod
+			lastConfigMod, lastDotEnvMod, lastOverlayMod = configMod, dotEnvMod, overlayMod
 			if err := r.Reload(); err != nil {
 				r.logger.Error("config reload failed; keeping previous config", "error", err.Error())
 			}
@@ -316,9 +342,11 @@ func (r *Router) handleModels(w http.ResponseWriter, req *http.Request) {
 	for _, name := range comboNames {
 		data = append(data, modelInfo{ID: name, Object: "model", OwnedBy: "svazer-router"})
 	}
+	// Public names only: alias when set, otherwise the bare model id.
+	// The provider name is never part of a model name.
 	for _, p := range cfg.Providers {
 		for _, m := range p.Models {
-			data = append(data, modelInfo{ID: p.Name + "/" + m.ID, Object: "model", OwnedBy: p.Name})
+			data = append(data, modelInfo{ID: m.PublicName(), Object: "model", OwnedBy: p.Name})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})
@@ -367,15 +395,19 @@ func (r *Router) handleAdminStatus(w http.ResponseWriter, req *http.Request) {
 		LastError                string  `json:"last_error,omitempty"`
 	}
 	type providerInfo struct {
-		Name    string      `json:"name"`
-		BaseURL string      `json:"base_url"`
-		Keys    []keyInfo   `json:"keys"`
-		Routes  []routeInfo `json:"routes"`
+		Name    string `json:"name"`
+		BaseURL string `json:"base_url"`
+		// Local per-key limits from config; 0 means unlimited. The
+		// dashboard reads key usage against these as a quota.
+		RPMLimit         int         `json:"rpm_limit"`
+		ConcurrencyLimit int         `json:"concurrency_limit"`
+		Keys             []keyInfo   `json:"keys"`
+		Routes           []routeInfo `json:"routes"`
 	}
 
 	providers := []providerInfo{}
 	for _, p := range cfg.Providers {
-		pi := providerInfo{Name: p.Name, BaseURL: p.BaseURL}
+		pi := providerInfo{Name: p.Name, BaseURL: p.BaseURL, RPMLimit: p.RPM, ConcurrencyLimit: p.MaxConcurrent}
 		for i, key := range p.APIKeys {
 			st := r.states.key(p.Name, key)
 			st.mu.Lock()
@@ -436,6 +468,7 @@ func (r *Router) handleAdminStatus(w http.ResponseWriter, req *http.Request) {
 		"uptime_seconds":   int(time.Since(r.startedAt).Seconds()),
 		"providers":        providers,
 		"combos":           combos,
+		"recent_requests":  r.reqLog.snapshot(),
 	})
 }
 

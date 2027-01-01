@@ -20,7 +20,7 @@ sees one clean answer.
 - OpenAI-compatible `POST /v1/chat/completions` (streaming and
   non-streaming, tools and vision pass through untouched) and `GET /v1/models`.
 - **Combos**: virtual models like `combo:utama` backed by an ordered chain of
-  `provider/model` routes. Strategies: `priority`, `round_robin`, `weighted`.
+  public model names (alias or bare id — the provider name is never part of a model name). Strategies: `priority`, `round_robin`, `weighted`.
 - **Automatic fallback** on 429, 5xx, timeouts, connection errors, empty or
   error-bearing HTTP 200 replies, and streams whose first data event is an
   error, `[DONE]`, non-JSON, or missing choices. Upstream redirects are
@@ -108,10 +108,10 @@ See [`config.example.yaml`](config.example.yaml) for a commented example.
 | `auth.router_keys` | Keys clients use. Supports `${ENV_VAR}`. |
 | `auth.admin_key` | Key for `/admin/*`. Empty disables admin endpoints. Must differ from every router key. |
 | `auth.allow_no_auth` | Run without client keys. Trusted networks only. |
-| `providers[].name` | Short name, no slashes. Used in `provider/model` routes. |
+| `providers[].name` | Short name, no slashes. Internal only — never part of a public model name. |
 | `providers[].base_url` | OpenAI-compatible base URL, e.g. `https://host/v1`. |
 | `providers[].api_keys` | One or more keys, rotated automatically. Empty = no auth header (local servers). |
-| `providers[].models` | Model ids, or `{id, capabilities: [vision, tools, json]}`. |
+| `providers[].models` | Model ids, or `{id, alias, capabilities: [vision, tools, json]}`. `alias` is an optional unique call name (see Model aliases). |
 | `providers[].rpm` | Local requests/minute cap per key (0 = unlimited). |
 | `providers[].max_concurrent` | Local in-flight cap per key (0 = unlimited). |
 | `providers[].timeout_seconds` | Per-attempt timeout; for streams, time to first event (default 120). |
@@ -119,7 +119,30 @@ See [`config.example.yaml`](config.example.yaml) for a commented example.
 | `providers[].weight` | Default weight for the `weighted` strategy. |
 | `providers[].headers` | Extra headers sent upstream; values support `${ENV_VAR}`. |
 | `combos.<name>.strategy` | `priority` (default), `round_robin`, or `weighted`. |
-| `combos.<name>.chain` | Routes as `provider/model` strings, or `{route, priority, weight}` objects. Model ids may contain slashes. |
+| `combos.<name>.chain` | Public model names (alias or bare id), or `{route, priority, weight}` objects. Legacy `provider/model` entries still resolve. Model ids may contain slashes. |
+
+### Model aliases
+
+A model may declare a unique `alias` — a short call name so clients never
+fight over long or colliding upstream ids:
+
+```yaml
+providers:
+  - name: dl
+    models:
+      - id: deepseek/deepseek-v4.1-flash-1214
+        alias: deepseek-flash
+```
+
+Public model names never carry the provider: a model is listed and
+called by its alias when set, otherwise by its bare id (`model-x`, not
+`provider-a/model-x`). Clients call `model: "deepseek-flash"` above;
+the legacy `dl/deepseek/deepseek-v4.1-flash-1214` route still resolves
+for backward compatibility but is never listed. Public names must be
+unique across the whole config and must not collide with a combo name —
+the same bare id on two providers is rejected until one of them gets an
+alias. Validation rejects conflicts and names the model. Aliases can
+also be set per model in the dashboard provider form.
 
 Entries that share a `priority` are ordered by health (recent failures, then
 latency), so a flaky route sinks within its tier and recovers on its own.
@@ -158,11 +181,86 @@ mid-stream is cut after `stream_idle_timeout_seconds` without a chunk
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
+| `GET /` | none | Public landing page (see below). |
+| `GET /dashboard` | admin key (in page) | Status dashboard (see below). |
+| `GET /landing` | none | Redirects 301 to `/`. |
 | `GET /health` | none | Liveness, version, config load time. |
-| `GET /v1/models` | client key | Combos plus `provider/model` routes. |
+| `GET /v1/models` | client key | Combos plus public model names (alias or bare id, never `provider/model`). |
 | `POST /v1/chat/completions` | client key | Chat completions with fallback. |
-| `GET /admin/status` | admin key | Per-route cooldowns, counters, latency, tokens. Key values are never shown. |
+| `GET /admin/status` | admin key | Per-route cooldowns, counters, latency, tokens, per-key quota limits, and the last 100 finished requests (`recent_requests`). Key values are never shown; request logs store no prompt or response content. |
 | `POST /admin/reload` | admin key | Reload config now. |
+| `GET/POST /admin/providers`, `PUT/DELETE /admin/providers/{name}` | admin key | Provider CRUD. Keys are returned only as a count + masked tail. |
+| `POST /admin/providers/test` | admin key | Fetch `{base_url}/models` server-side (10s, no redirects) to import model ids. |
+| `GET/POST /admin/combos`, `PUT/DELETE /admin/combos/{name}` | admin key | Combo CRUD with route validation. |
+| `GET /admin/usage` | admin key | Persisted usage aggregates: totals, per provider, model (public name), and combo, hourly 24h. |
+| `POST /admin/playground` | admin key | One chat through the real routing path; returns content + answering provider, model, and attempts. |
+| `GET/POST /admin/keys`, `DELETE /admin/keys/{id}` | admin key | Router API keys. A generated key is returned once; listings are masked. Base YAML keys cannot be revoked here. |
+
+## Landing page
+
+`GET /` serves a public landing page from the same binary, in an
+editorial-terminal style: black-and-white, giant stacked typography,
+hairline grid rows instead of cards, the real svazer logo
+(`GET /logo.jpg`, embedded), and a full-bleed canvas of route streams
+that branch around a red 429 node and merge again (vanilla canvas, no
+library, no CDN). Sections: an animated terminal request log, feature
+rows that invert on hover, code examples with sliding-underline tabs and
+a copy action-swap, a full-bleed SVG usage chart (sample data, labelled
+as such; Requests/Tokens toggle, crosshair tooltip), digit-roll stats,
+and a hairline accordion FAQ. Motion patterns were reimplemented in
+vanilla CSS/JS inspired by beUI, EvilCharts, and Transitions.dev — no
+code, assets, or libraries copied or loaded. It holds no data and needs
+no key; the dashboard lives at `/dashboard`, and `/landing`
+redirects to `/`.
+
+## Dashboard
+
+Open `http://127.0.0.1:8787/dashboard` and enter your `auth.admin_key`. The
+dashboard is a single page embedded in the binary — no CDN, no external
+fonts, no build step, black-and-white. Sections: **Overview** (health,
+Attention panel, provider health, latest requests), **Playground** (chatbot
+through the real fallback path, markdown answers), **Providers** (add/edit/delete
+with a Test & import models flow), **Combos** (create/edit chains with a
+route builder), **Usage** (totals, hourly chart, per provider/model/combo
+tables), **API Keys** (create/revoke client keys), and **Request Logs**
+(last 100, in memory only). It refreshes every 5 seconds without
+resetting open forms, and all confirmations are in-app modals.
+
+### Dashboard edits and the overlay file
+
+Dashboard changes never rewrite your YAML config — it holds `${ENV}`
+references and comments, and rewriting it would leak resolved secrets.
+Instead the router writes `<config>.overlay.json` beside the config
+(mode `0600`, atomic tmp+rename): overlay providers/combos add or replace
+same-named entries, overlay router keys are appended, and deleted lists
+hide base entries. Every change is validated as a full config before it
+is saved; a broken change is rejected and the running config keeps
+serving. Editing a base provider with the key field left empty keeps its
+base keys by reference (`keep_base_keys`) instead of copying them into
+the overlay.
+
+Providers and combos can be renamed from their edit forms. Renaming a
+provider rewrites every combo chain entry written as `old/model` to
+`new/model` (entries written as a public model name keep their form —
+the name clients call does not change), hides the old base entry, and
+keeps base keys by reference (`keep_keys_from`) without copying them.
+Cooldowns, disabled keys, and health counters move to the new name.
+Renaming a combo hides the old name the same way; clients must use the
+new combo name after saving. Names must be unique and use letters,
+digits, `- _ . :` only. Provider keys added in the dashboard live in the overlay
+file, so treat it like a secret: it is gitignored and dockerignored.
+
+Usage aggregates persist to `<config>.usage.json` (mode `0600`, throttled
+atomic writes): counts and reported tokens only — never prompts,
+responses, or keys. A provider that reports no usage contributes 0
+tokens; nothing is estimated.
+
+The admin key is kept in the browser's `localStorage` (so login survives
+closing the tab, until you log out) and sent as a Bearer token to this router; it never appears in a URL. The page is
+served with a strict nonce-based CSP. Without an `auth.admin_key` in the
+config the admin endpoints do not exist, so the dashboard cannot log in.
+Do not expose the dashboard beyond localhost without TLS in front of it
+(reverse proxy or tunnel), exactly like the admin endpoints themselves.
 
 ## Security notes
 
@@ -176,7 +274,8 @@ mid-stream is cut after `stream_idle_timeout_seconds` without a chunk
 
 ## Roadmap
 
-- **Stage 2**: a small status dashboard and SQLite-backed usage statistics.
+- **Stage 2**: dashboard CRUD, playground, API keys, and persisted usage
+  aggregates are in; SQLite-backed history is the remaining piece.
 - **Stage 3**: native Anthropic (`/v1/messages`) and Gemini format
   translation, embeddings, and image/audio endpoints.
 
@@ -192,3 +291,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports:
 ## License
 
 [MIT](LICENSE) © 2027 Alfi Syahrial
+
+The svazer name and logo (`internal/router/logo.jpg`) are not covered by
+the MIT license. Mega-type on the landing page uses glyph outlines from
+Noto Sans Black, licensed under the SIL Open Font License 1.1.

@@ -19,3 +19,7 @@ coverage.out
 .vscode/
 .DS_Store
 .local/
+*.overlay.json
+*.usage.json
+*.pid
+docs/dashboard-spec.md

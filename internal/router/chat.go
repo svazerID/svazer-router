@@ -149,7 +149,14 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error(), "invalid_request_error", "bad_request")
 		return
 	}
+	r.serveChat(w, httpReq, chatReq, requestID, started)
+}
 
+// serveChat runs one parsed chat request through routing and fallback,
+// writing the OpenAI-shaped response. handleChat (client key) and the
+// admin playground share it, so both get identical fallback behavior.
+func (r *Router) serveChat(w http.ResponseWriter, httpReq *http.Request, chatReq *chatRequest, requestID string, started time.Time) {
+	cfg := r.cfg.Load()
 	entries, strategy, comboName, found := resolveRoutes(cfg, chatReq.model)
 	if !found {
 		writeError(w, http.StatusNotFound,
@@ -161,7 +168,9 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 
 	var records []attemptRecord
 	attempts := 0
+	lastProvider, lastModel := "", ""
 	for _, entry := range ordered {
+		lastProvider, lastModel = entry.Provider, entry.Model
 		provider := cfg.ProviderByName(entry.Provider)
 		model := provider.ModelOf(entry.Model)
 
@@ -195,6 +204,7 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 
 			if outcome.aborted {
 				// Client went away mid-request; nothing useful to send.
+				r.recordRequest(requestID, chatReq.model, entry.Provider, entry.Model, attempts, 499, outcome.tokens, chatReq.stream, started)
 				r.logger.Info("request aborted by client",
 					"request_id", requestID, "model", chatReq.model,
 					"provider", entry.Provider, "upstream_model", entry.Model,
@@ -206,6 +216,7 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 				ks.mu.Lock()
 				ks.successes++
 				ks.mu.Unlock()
+				r.recordRequest(requestID, chatReq.model, entry.Provider, entry.Model, attempts, http.StatusOK, outcome.tokens, chatReq.stream, started)
 				r.logger.Info("request completed",
 					"request_id", requestID, "model", chatReq.model,
 					"provider", entry.Provider, "upstream_model", entry.Model,
@@ -252,6 +263,7 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 				if code == "" {
 					code = "bad_request"
 				}
+				r.recordRequest(requestID, chatReq.model, entry.Provider, entry.Model, attempts, fail.status, 0, chatReq.stream, started)
 				writeError(w, fail.status, fail.message, "invalid_request_error", code)
 				return
 			}
@@ -264,14 +276,19 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 		}
 	}
 
-	r.writeAllFailed(w, chatReq, records, attempts, started, requestID)
+	status := r.writeAllFailed(w, chatReq, records, attempts, started, requestID)
+	r.recordRequest(requestID, chatReq.model, lastProvider, lastModel, attempts, status, 0, chatReq.stream, started)
 }
 
-// resolveRoutes maps a requested model to chain entries: a combo name, or a
-// direct provider/model route.
+// resolveRoutes maps a requested model to chain entries: a combo name, a
+// public model name (alias or bare id), or a legacy provider/model route
+// (accepted for backward compatibility, never listed).
 func resolveRoutes(cfg *config.Config, model string) (entries []config.ChainEntry, strategy, comboName string, found bool) {
 	if combo, ok := cfg.Combos[model]; ok {
 		return combo.Chain, combo.Strategy, model, true
+	}
+	if providerName, modelID, ok := cfg.PublicRoute(model); ok {
+		return []config.ChainEntry{{Route: providerName + "/" + modelID, Provider: providerName, Model: modelID}}, "priority", "", true
 	}
 	providerName, modelID, ok := strings.Cut(model, "/")
 	if !ok {
@@ -416,7 +433,7 @@ func (r *Router) releaseKey(ks *keyState) {
 // writeAllFailed reports that every route failed or was skipped. When every
 // failure was rate limiting, the client gets 429 with the smallest known
 // Retry-After; otherwise 502. The body summarizes each attempt.
-func (r *Router) writeAllFailed(w http.ResponseWriter, chatReq *chatRequest, records []attemptRecord, attempts int, started time.Time, requestID string) {
+func (r *Router) writeAllFailed(w http.ResponseWriter, chatReq *chatRequest, records []attemptRecord, attempts int, started time.Time, requestID string) int {
 	allRateLimited := len(records) > 0
 	allCapability := attempts == 0 && len(records) > 0
 	var summary []string
@@ -467,6 +484,7 @@ func (r *Router) writeAllFailed(w http.ResponseWriter, chatReq *chatRequest, rec
 			"attempts": records,
 		},
 	})
+	return status
 }
 
 // --- upstream attempt --------------------------------------------------------
