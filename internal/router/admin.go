@@ -419,6 +419,7 @@ func (r *Router) handleAdminProviderTest(w http.ResponseWriter, req *http.Reques
 	var in struct {
 		BaseURL string `json:"base_url"`
 		APIKey  string `json:"api_key"`
+		Type    string `json:"type"`
 	}
 	if !decodeAdminBody(w, req, &in) {
 		return
@@ -437,8 +438,16 @@ func (r *Router) handleAdminProviderTest(w http.ResponseWriter, req *http.Reques
 		return
 	}
 	upstreamReq.Header.Set("Accept", "application/json")
-	if in.APIKey != "" {
-		upstreamReq.Header.Set("Authorization", "Bearer "+in.APIKey)
+	switch in.Type {
+	case "anthropic":
+		upstreamReq.Header.Set("x-api-key", in.APIKey)
+		upstreamReq.Header.Set("anthropic-version", "2023-06-01")
+	case "gemini":
+		upstreamReq.Header.Set("x-goog-api-key", in.APIKey)
+	default:
+		if in.APIKey != "" {
+			upstreamReq.Header.Set("Authorization", "Bearer "+in.APIKey)
+		}
 	}
 	resp, err := r.client.Do(upstreamReq)
 	if err != nil {
@@ -460,6 +469,9 @@ func (r *Router) handleAdminProviderTest(w http.ResponseWriter, req *http.Reques
 		Data []struct {
 			ID string `json:"id"`
 		} `json:"data"`
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		writeError(w, http.StatusBadGateway, "provider /models did not return OpenAI-shaped JSON", "api_error", "provider_error")
@@ -469,6 +481,11 @@ func (r *Router) handleAdminProviderTest(w http.ResponseWriter, req *http.Reques
 	for _, m := range parsed.Data {
 		if m.ID != "" {
 			models = append(models, m.ID)
+		}
+	}
+	for _, m := range parsed.Models { // Gemini shape: models/gemini-…
+		if name := strings.TrimPrefix(m.Name, "models/"); name != "" {
+			models = append(models, name)
 		}
 	}
 	sort.Strings(models)
