@@ -133,9 +133,6 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 		return
 	}
 	clientKey := bearerToken(httpReq)
-	if !r.checkBudget(w, clientKey) {
-		return
-	}
 	httpReq = httpReq.WithContext(context.WithValue(httpReq.Context(), clientKeyCtx{}, clientKey))
 	maxBody := int64(cfg.Server.MaxBodyMB) << 20
 	body, err := io.ReadAll(io.LimitReader(httpReq.Body, maxBody+1))
@@ -154,6 +151,12 @@ func (r *Router) handleChat(w http.ResponseWriter, httpReq *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error(), "invalid_request_error", "bad_request")
 		return
 	}
+	reservation, ok := r.reserveBudget(w, clientKey, estimateChatTokens(chatReq))
+	if !ok {
+		return
+	}
+	defer reservation.release()
+	httpReq = httpReq.WithContext(context.WithValue(httpReq.Context(), budgetReservationCtx{}, reservation))
 	r.serveChat(w, httpReq, chatReq, requestID, started)
 }
 
@@ -218,7 +221,9 @@ func (r *Router) serveChat(w http.ResponseWriter, httpReq *http.Request, chatReq
 			}
 			if outcome.fail == nil {
 				rs.recordSuccess(outcome.latency, outcome.tokens)
-				if ck, _ := httpReq.Context().Value(clientKeyCtx{}).(string); ck != "" {
+				if res, _ := httpReq.Context().Value(budgetReservationCtx{}).(*budgetReservation); res != nil {
+					res.settle(r.now(), outcome.tokens)
+				} else if ck, _ := httpReq.Context().Value(clientKeyCtx{}).(string); ck != "" {
 					r.usage.addClientTokens(r.now(), ck, outcome.tokens)
 				}
 				r.noteAttemptSuccess(entry.Provider, entry.Model)

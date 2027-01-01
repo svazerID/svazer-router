@@ -733,9 +733,10 @@ func (r *Router) handleAdminKeys(w http.ResponseWriter, req *http.Request) {
 			id = baseKeyID(meta.Key)
 		}
 		used := r.usage.clientTokensToday(r.now(), meta.Key)
+		reserved := r.usage.reservedToday(r.now(), meta.Key)
 		remaining := int64(-1)
 		if meta.DailyTokenBudget > 0 {
-			remaining = meta.DailyTokenBudget - used
+			remaining = meta.DailyTokenBudget - used - reserved
 			if remaining < 0 {
 				remaining = 0
 			}
@@ -743,7 +744,7 @@ func (r *Router) handleAdminKeys(w http.ResponseWriter, req *http.Request) {
 		out = append(out, map[string]any{
 			"id": id, "label": meta.Label, "source": meta.Source,
 			"masked": maskedKey(meta.Key), "created_at": meta.CreatedAt,
-			"daily_token_budget": meta.DailyTokenBudget, "used_today": used, "remaining_today": remaining,
+			"daily_token_budget": meta.DailyTokenBudget, "used_today": used, "reserved_today": reserved, "remaining_today": remaining,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"keys": out})

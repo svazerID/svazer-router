@@ -313,8 +313,12 @@ status they arrive with.
 Dashboard-created API keys can carry a daily token budget (set at creation
 or later in API Keys). Usage counts provider-reported tokens per UTC day,
 persisted with the usage file; once spent, requests get `429
-budget_exceeded` until UTC midnight. `0` means unlimited. A request that
-crosses the line mid-flight completes — the next one is refused.
+budget_exceeded` until UTC midnight. `0` means unlimited. Requests
+reserve an estimate (prompt size + `max_tokens`, default 1024) atomically
+before the upstream call and settle to actual tokens after, so parallel
+requests cannot collectively overshoot; a lone request may still cross
+the line once mid-flight — the next one is refused. Gemini embeddings
+count `usageMetadata` when present, else an estimate of ~4 chars/token.
 
 ## Alerts
 

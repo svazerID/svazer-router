@@ -32,11 +32,12 @@ type usageData struct {
 }
 
 type usageStore struct {
-	mu    sync.Mutex
-	path  string
-	data  usageData
-	dirty bool
-	timer *time.Timer
+	mu       sync.Mutex
+	reserved map[string]int64 // in-flight budget reservations, not persisted
+	path     string
+	data     usageData
+	dirty    bool
+	timer    *time.Timer
 }
 
 func newUsageStore(configPath string) *usageStore {

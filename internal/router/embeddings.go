@@ -27,9 +27,6 @@ func (r *Router) handleEmbeddings(w http.ResponseWriter, httpReq *http.Request) 
 		return
 	}
 	clientKey := bearerToken(httpReq)
-	if !r.checkBudget(w, clientKey) {
-		return
-	}
 	body, err := io.ReadAll(io.LimitReader(httpReq.Body, (int64(cfg.Server.MaxBodyMB)<<20)+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "could not read request body", "invalid_request_error", "bad_request")
@@ -51,6 +48,11 @@ func (r *Router) handleEmbeddings(w http.ResponseWriter, httpReq *http.Request) 
 		writeError(w, http.StatusNotFound, fmt.Sprintf("model %q not found", model), "invalid_request_error", "model_not_found")
 		return
 	}
+	reservation, ok := r.reserveBudget(w, clientKey, int64(len(fields["input"])/4)+1)
+	if !ok {
+		return
+	}
+	defer reservation.release()
 	ordered := r.orderEntries(cfg, comboName, strategy, entries)
 	attempts := 0
 	var records []attemptRecord
@@ -76,7 +78,11 @@ func (r *Router) handleEmbeddings(w http.ResponseWriter, httpReq *http.Request) 
 			}
 			if outcome.fail == nil {
 				rs.recordSuccess(outcome.latency, outcome.tokens)
-				r.usage.addClientTokens(r.now(), clientKey, outcome.tokens)
+				if reservation != nil {
+					reservation.settle(r.now(), outcome.tokens)
+				} else {
+					r.usage.addClientTokens(r.now(), clientKey, outcome.tokens)
+				}
 				r.noteAttemptSuccess(entry.Provider, entry.Model)
 				r.recordRequest(requestID, model, entry.Provider, entry.Model, attempts, 200, outcome.tokens, false, started)
 				return
@@ -137,6 +143,7 @@ func (r *Router) doEmbeddingAttempt(ctx context.Context, w http.ResponseWriter, 
 		// One embedContent call per input is the portable path; batch is
 		// model-dependent. Sequential is fine for router-scale traffic.
 		data := []map[string]any{}
+		var totalTokens int64
 		for i, text := range texts {
 			payload, _ := json.Marshal(map[string]any{"content": map[string]any{"parts": []map[string]any{{"text": text}}}})
 			req, err := http.NewRequestWithContext(ctx, http.MethodPost, provider.BaseURL+"/models/"+entry.Model+":embedContent", bytes.NewReader(payload))
@@ -161,20 +168,37 @@ func (r *Router) doEmbeddingAttempt(ctx context.Context, w http.ResponseWriter, 
 				Embedding struct {
 					Values []float64 `json:"values"`
 				} `json:"embedding"`
+				UsageMetadata struct {
+					PromptTokenCount int64 `json:"promptTokenCount"`
+					TotalTokenCount  int64 `json:"totalTokenCount"`
+				} `json:"usageMetadata"`
 			}
 			if json.Unmarshal(respBody, &parsed) != nil || len(parsed.Embedding.Values) == 0 {
 				f := classifyInvalidResponse("gemini embedding response invalid", consec, r.rand01)
 				return attemptOutcome{fail: &f, latency: time.Since(started)}
 			}
+			// Gemini embedContent often omits usageMetadata; estimate
+			// honestly (~4 chars/token, min 1) so budget/usage never see 0.
+			tokens := parsed.UsageMetadata.TotalTokenCount
+			if tokens == 0 {
+				tokens = parsed.UsageMetadata.PromptTokenCount
+			}
+			if tokens == 0 {
+				tokens = int64(len([]rune(text))/4) + 1
+				if len([]rune(text))%4 == 0 && len(text) > 0 {
+					tokens--
+				}
+			}
+			totalTokens += tokens
 			data = append(data, map[string]any{"object": "embedding", "index": i, "embedding": parsed.Embedding.Values})
 		}
-		out, _ := json.Marshal(map[string]any{"object": "list", "data": data, "model": entry.Model, "usage": map[string]any{"prompt_tokens": 0, "total_tokens": 0}})
+		out, _ := json.Marshal(map[string]any{"object": "list", "data": data, "model": entry.Model, "usage": map[string]any{"prompt_tokens": totalTokens, "total_tokens": totalTokens}})
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Router-Provider", entry.Provider)
 		w.Header().Set("X-Router-Attempts", fmt.Sprint(attemptNo))
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(out)
-		return attemptOutcome{latency: time.Since(started)}
+		return attemptOutcome{latency: time.Since(started), tokens: totalTokens}
 	}
 	clone := map[string]json.RawMessage{}
 	for k, v := range fields {
