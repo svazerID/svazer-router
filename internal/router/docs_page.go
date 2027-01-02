@@ -66,10 +66,14 @@ table{border-collapse:collapse;min-width:480px;width:100%}
 td code{white-space:nowrap}
 th,td{border-bottom:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top;font-size:15px}
 th{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
-.codewrap{position:relative;margin:16px 0}
-pre{background:var(--panel);border:1px solid var(--line);padding:16px;overflow-x:auto;margin:0}
+.codewrap{margin:16px 0;background:var(--panel);border:1px solid var(--line)}
+.codehead{display:flex;justify-content:flex-end;padding:5px 6px;border-bottom:1px solid var(--line)}
+pre{padding:14px 16px;overflow-x:auto;margin:0}
 pre code{background:none;border:0;padding:0}
-.copy{position:absolute;top:8px;right:8px;min-height:44px;padding:0 16px;background:#fff;color:#000;border:1px solid #fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.copy{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 11px;background:#1c1c1c;color:var(--text);border:1px solid var(--edge);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.copy svg{width:14px;height:14px;flex:none}
+.copy:hover{border-color:var(--text)}
+.copy.copied{background:var(--text);color:#000;border-color:var(--text)}
 blockquote{border-left:3px solid var(--edge);margin:16px 0;padding:4px 16px;color:var(--muted)}
 hr{border:0;border-top:1px solid var(--line);margin:32px 0}
 #noresults{display:none;color:var(--muted);padding:32px 0}
@@ -119,11 +123,15 @@ search.addEventListener("input", () => {
   document.getElementById("noresults").style.display = visible ? "none" : "block";
 });
 document.querySelectorAll(".copy").forEach((btn) => {
+  const label = btn.querySelector("span");
   btn.addEventListener("click", async () => {
-    const code = btn.parentElement.querySelector("code").textContent;
-    try { await navigator.clipboard.writeText(code); btn.textContent = "Copied"; }
-    catch { btn.textContent = "Copy failed"; }
-    setTimeout(() => { btn.textContent = "Copy"; }, 1600);
+    const code = btn.closest(".codewrap").querySelector("code").textContent;
+    try {
+      await navigator.clipboard.writeText(code);
+      label.textContent = "Copied";
+      btn.classList.add("copied");
+    } catch { label.textContent = "Copy failed"; }
+    setTimeout(() => { label.textContent = "Copy"; btn.classList.remove("copied"); }, 1600);
   });
 });
 </script>

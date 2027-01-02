@@ -87,7 +87,10 @@ h2{font-size:clamp(34px,6.4vw,64px);letter-spacing:-.02em;line-height:1.02;font-
 .codebox{position:relative;background:var(--panel);margin:0 calc(-1*var(--pad));padding:8px var(--pad) 22px}
 .codebox pre{padding:56px 0 6px;overflow-x:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.75;color:#e5e5e5;scrollbar-color:#3a3a3a #0a0a0a}
 @media(max-width:640px){.codebox pre{font-size:12px}}
-.copy{position:absolute;top:16px;right:var(--pad);appearance:none;border:1px solid var(--edge);background:var(--panel2);color:var(--text);font:inherit;font-size:13px;font-weight:700;padding:10px 16px;min-height:44px;cursor:pointer}
+.copy{position:absolute;top:12px;right:var(--pad);appearance:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge);background:var(--panel2);color:var(--text);font:inherit;font-size:12.5px;font-weight:600;padding:0 11px;min-height:40px;cursor:pointer}
+.copy svg{width:14px;height:14px;flex:none}
+.copy:hover{border-color:var(--text)}
+.copy.copied{background:var(--text);color:#000;border-color:var(--text)}
 .sample{display:inline-block;border:2px dashed var(--muted);background:var(--panel2);padding:9px 16px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;letter-spacing:.22em;color:var(--muted);margin-bottom:24px}
 .chart-legend{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--muted);font-size:15px;margin-bottom:10px}
 .chart-legend b{color:var(--text)}
@@ -197,7 +200,7 @@ footer a:hover{border-color:var(--text)}
     <button role="tab" aria-selected="false" data-tab="resp">response</button>
   </div>
   <div class="codebox">
-    <button class="copy" id="copy">Copy</button>
+    <button class="copy" id="copy" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button>
     <pre id="codepane">curl https://router.example.com/v1/chat/completions \
   -H "Authorization: Bearer $ROUTER_KEY" \
   -H "Content-Type: application/json" \
@@ -331,7 +334,8 @@ document.querySelectorAll(".tabs button").forEach(function(b){b.addEventListener
 });});
 var copyBtn=document.getElementById("copy");
 copyBtn.addEventListener("click",function(){
-  function done(){copyBtn.textContent="Copied ✓";setTimeout(function(){copyBtn.textContent="Copy";},1600);}
+  var copyLabel=copyBtn.querySelector("span");
+  function done(){copyLabel.textContent="Copied";copyBtn.classList.add("copied");setTimeout(function(){copyLabel.textContent="Copy";copyBtn.classList.remove("copied");},1600);}
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(samples[cur]).then(done,done);}
   else{var ta=document.createElement("textarea");ta.value=samples[cur];document.body.appendChild(ta);ta.select();try{document.execCommand("copy");}catch(e){}ta.remove();done();}
 });
