@@ -4,6 +4,10 @@ A small OpenAI-compatible LLM router with combo chains, automatic fallback,
 rate-limit cooldowns, and API-key rotation. Point your client at one base URL
 and one key; the router walks a chain of providers/models until one answers.
 
+[![CI](https://github.com/svazerID/svazer-router/actions/workflows/ci.yml/badge.svg)](https://github.com/svazerID/svazer-router/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/svazerID/svazer-router)](https://github.com/svazerID/svazer-router/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
+
 This is my first Go project. It is built with the standard library plus a
 single YAML dependency, and it is meant to stay small enough to read in an
 afternoon.
@@ -46,14 +50,34 @@ sees one clean answer.
   limits. No keys in the config? The router generates the missing ones on
   first run, prints them once, and stores them beside the config — there
   is no shared default key. `allow_no_auth` remains an explicit opt-in.
+- **Native Anthropic and Gemini providers** (`type: anthropic|gemini`):
+  chat, streaming, tools, and vision are translated to and from the
+  OpenAI format, so native keys join the same combos and fallback chains.
+- **Embeddings**: `POST /v1/embeddings` through the same combos
+  (OpenAI-compatible and Gemini providers; Anthropic routes are skipped).
+- **Dashboard** in the same binary: providers/combos CRUD with one-click
+  presets (OpenRouter, Groq, DeepSeek, OpenAI, Anthropic, Gemini, Together,
+  Mistral, Ollama), rename with chains following, model aliases, usage,
+  API keys with per-key daily token budgets, request logs, and a chatbot
+  Playground with safe markdown.
+- **Health probes and alerts**: optional scheduled per-key probes, quota /
+  sign-up errors cool down for 15 minutes, and per-route failure alerts to
+  a generic webhook, Discord, or Telegram — once per outage, plus recovery.
+- **Landing page** at `/`, black-and-white, same binary, no CDN.
 
 ## Quickstart
 
-Prebuilt binaries for Linux, macOS and Windows (amd64 + arm64) are on the
-[Releases](https://github.com/svazerID/svazer-router/releases) page with
-SHA-256 checksums, or pull the Docker image:
-`docker pull ghcr.io/svazerid/svazer-router:latest`. Building from source
-needs Go 1.23+.
+Fastest: download a prebuilt binary for Linux, macOS or Windows
+(amd64 + arm64) from the
+[Releases](https://github.com/svazerID/svazer-router/releases) page
+(SHA-256 checksums included), or pull the Docker image:
+
+```sh
+docker pull ghcr.io/svazerid/svazer-router:latest
+```
+
+You still need a config. Grab `config.example.yaml` and `.env.example`
+from the repo, or clone it (building from source needs Go 1.23+):
 
 ```sh
 git clone https://github.com/svazerID/svazer-router.git
@@ -216,6 +240,7 @@ mid-stream is cut after `stream_idle_timeout_seconds` without a chunk
 | `GET /health` | none | Liveness, version, config load time. |
 | `GET /v1/models` | client key | Combos plus public model names (alias or bare id, never `provider/model`). |
 | `POST /v1/chat/completions` | client key | Chat completions with fallback. |
+| `POST /v1/embeddings` | client key | Embeddings through the same combos. |
 | `GET /admin/status` | admin key | Per-route cooldowns, counters, latency, tokens, per-key quota limits, and the last 100 finished requests (`recent_requests`). Key values are never shown; request logs store no prompt or response content. |
 | `POST /admin/reload` | admin key | Reload config now. |
 | `GET/POST /admin/providers`, `PUT/DELETE /admin/providers/{name}` | admin key | Provider CRUD. Keys are returned only as a count + masked tail. |
@@ -224,6 +249,8 @@ mid-stream is cut after `stream_idle_timeout_seconds` without a chunk
 | `GET /admin/usage` | admin key | Persisted usage aggregates: totals, per provider, model (public name), and combo, hourly 24h. |
 | `POST /admin/playground` | admin key | One chat through the real routing path; returns content + answering provider, model, and attempts. |
 | `GET/POST /admin/keys`, `DELETE /admin/keys/{id}` | admin key | Router API keys. A generated key is returned once; listings are masked. Base YAML keys cannot be revoked here. |
+| `PUT /admin/keys/{id}/budget` | admin key | Per-key daily token budget. |
+| `GET/PUT /admin/alerts` | admin key | Webhook alert settings. The stored URL is never returned. |
 
 ## Landing page
 
@@ -348,10 +375,15 @@ Payloads carry provider/model/reason only, never keys or prompts.
 
 ## Roadmap
 
-- **Stage 2**: dashboard CRUD, playground, API keys, and persisted usage
-  aggregates are in; SQLite-backed history is the remaining piece.
-- **Stage 3**: native Anthropic (`/v1/messages`) and Gemini format
-  translation, embeddings, and image/audio endpoints.
+Done: combo routing with fallback/cooldowns/key rotation, dashboard CRUD
+with presets and rename, model aliases, Playground, per-key budgets,
+persisted usage, health probes, webhook alerts, native Anthropic/Gemini
+translation, embeddings, first-run key generation, release binaries and
+Docker image.
+
+Next candidates: SQLite-backed request history, image/audio endpoints,
+and serving Anthropic-format clients (`/v1/messages`) in addition to
+OpenAI-format ones.
 
 OAuth/subscription-account proxying (logging in with a ChatGPT or Claude
 account) is intentionally out of scope; this router works with plain API
