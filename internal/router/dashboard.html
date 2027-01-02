@@ -268,11 +268,15 @@ td .sub{white-space:normal;word-break:break-all}
 .dd-btn .dd-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dd-btn .dd-chev{flex:none;font-size:13px;color:var(--muted);transition:transform var(--dur-1) var(--ease-out)}
 .dd-btn[aria-expanded="true"] .dd-chev{transform:rotate(180deg)}
-.dd-panel{position:fixed;z-index:200;background:#101010;border:1px solid var(--faint);
-  max-height:min(320px,62svh);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.85)}
+.dd-panel{position:fixed;z-index:200;background:#101010;border:1px solid var(--edge);
+  max-height:min(320px,62svh);overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y;
+  box-shadow:0 18px 50px rgba(0,0,0,.85)}
 .dd-opt{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;
-  padding:12px 14px;text-align:left;color:var(--muted);
-  border-bottom:1px solid var(--line);font-weight:600;word-break:break-all}
+  padding:12px 14px;text-align:left;color:var(--muted);background:#101010;
+  border-bottom:1px solid var(--line);font-weight:600;touch-action:pan-y}
+.dd-opt>span:last-child{flex:1;min-width:0;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
 .dd-opt:last-child{border-bottom:0}
 .dd-opt .dd-mark{flex:none;width:18px;text-align:center;color:var(--text);font-weight:900}
 .dd-opt:hover,.dd-opt.active{background:var(--panel2);color:var(--text)}
@@ -379,14 +383,18 @@ td .sub{white-space:normal;word-break:break-all}
 .modal-overlay{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.78);
   display:flex;align-items:center;justify-content:center;padding:18px}
 .modal-card{background:#0d0d0d;border:1px solid var(--edge);width:100%;max-width:520px;
-  max-height:92svh;overflow:auto;padding:30px 28px 26px;
+  max-height:92svh;display:flex;flex-direction:column;overflow:hidden;
   animation:rise var(--dur-2) var(--ease-out)}
+.modal-head{flex:none;padding:30px 28px 0}
+.modal-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y;padding:0 28px 8px}
 .modal-card.wide{max-width:760px}
 .modal-card h2{font-size:clamp(26px,5vw,40px);font-weight:900;letter-spacing:-.025em;
   text-transform:uppercase;line-height:1;margin-bottom:20px}
 .modal-card>p{color:var(--muted)}
-.modal-actions{display:flex;gap:12px;flex-wrap:nowrap;margin-top:28px;
-  border-top:1px solid var(--line);padding-top:20px}
+.modal-actions{flex:none;position:relative;z-index:5;display:flex;gap:12px;
+  flex-wrap:nowrap;background:#0d0d0d;
+  border-top:1px solid var(--edge);padding:16px 28px 20px}
 .modal-actions .btn{flex:1;min-height:52px}
 .modal-actions .auto{margin-left:0}
 
@@ -431,11 +439,18 @@ td .sub{white-space:normal;word-break:break-all}
   .metric:nth-child(even){border-left:1px solid var(--line);padding-left:18px}
   .form-grid{grid-template-columns:1fr}
   .model-row{grid-template-columns:1fr}
-  .chain-row{grid-template-columns:1fr 78px 78px}
-  .row-btns{grid-column:1/-1}
-  .row-btns .icon-btn{flex:1}
-  .modal-actions{flex-direction:column-reverse}
-  .modal-actions .btn{width:100%}
+  .chain-row{grid-template-columns:1fr 64px 64px;gap:8px;padding:8px 0}
+  .chain-row label{display:none}
+  .row-btns{grid-column:1/-1;gap:8px}
+  .row-btns .icon-btn{flex:1;height:44px}
+  .modal-overlay{padding:10px}
+  .modal-card{max-height:94svh}
+  .modal-head{padding:20px 16px 0}
+  .modal-body{padding:0 16px 8px}
+  .modal-card h2{font-size:26px;margin-bottom:14px}
+  .form-grid{gap:14px}
+  .modal-actions{padding:12px 16px 14px}
+  .modal-actions .btn{min-height:50px}
 }
 @media(prefers-reduced-motion:reduce){
   .typing i{animation:none;opacity:.7}
@@ -668,9 +683,9 @@ td .sub{white-space:normal;word-break:break-all}
 <div class="modal-overlay" id="reload-modal" hidden>
   <div class="modal-card" role="dialog" aria-modal="true"
        aria-labelledby="reload-modal-title" aria-describedby="reload-modal-desc">
-    <h2 id="reload-modal-title">Reload config?</h2>
-    <p id="reload-modal-desc">The config file is read again now. A broken config is
-       rejected and the current one keeps serving.</p>
+    <div class="modal-head"><h2 id="reload-modal-title">Reload config?</h2></div>
+    <div class="modal-body"><p id="reload-modal-desc">The config file is read again now. A broken config is
+       rejected and the current one keeps serving.</p></div>
     <div class="modal-actions">
       <button class="btn" id="reload-cancel" type="button">Cancel</button>
       <button class="btn primary auto" id="reload-confirm" type="button">Reload</button>
@@ -1292,7 +1307,11 @@ function makeDropdown(opts) {
     const width = Math.max(r.width, 200);
     panel.style.width = Math.min(width, window.innerWidth - 16) + "px";
     panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) + "px";
-    const below = window.innerHeight - r.bottom - 12;
+    const footer = btn.closest(".modal-card") &&
+      btn.closest(".modal-card").querySelector(".modal-actions");
+    const limitBottom = footer ? footer.getBoundingClientRect().top - 8
+      : window.innerHeight - 12;
+    const below = limitBottom - r.bottom - 6;
     const above = r.top - 12;
     if (below < 180 && above > below) {
       panel.style.maxHeight = Math.min(320, above) + "px";
@@ -1336,7 +1355,11 @@ function makeDropdown(opts) {
   paint();
   return api;
 }
-document.addEventListener("scroll", () => { if (openDropdown) openDropdown.close(false); }, true);
+document.addEventListener("scroll", ev => {
+  if (!openDropdown) return;
+  if (ev.target && ev.target.classList && ev.target.classList.contains("dd-panel")) return;
+  openDropdown.close(false);
+}, true);
 
 /* ---------- generic in-app modal (native dialogs are banned) ---------- */
 let modalOpen = false;
@@ -1350,7 +1373,9 @@ function openModal(title, bodyNode, actions) {
   const heading = el("h2", null, title);
   heading.id = "modal-title";
   card.setAttribute("aria-labelledby", "modal-title");
-  card.append(heading, bodyNode);
+  const head = el("div", "modal-head"); head.append(heading);
+  const body = el("div", "modal-body"); body.append(bodyNode);
+  card.append(head, body);
   const bar = el("div", "modal-actions");
   const buttons = [];
   for (const action of actions) {
