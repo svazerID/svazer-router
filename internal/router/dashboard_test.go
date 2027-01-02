@@ -117,6 +117,17 @@ func TestDashboardHasNoNativeSelectOrDialog(t *testing.T) {
 	if !strings.Contains(body, "makeDropdown") {
 		t.Error("dashboard missing custom dropdown")
 	}
+	// Modal/dropdown touch scroll (phone video 2027-01-02): the panel's own
+	// scroll must not close it, options are opaque one-line ellipsis, the
+	// modal body scrolls while the footer stays put.
+	for _, want := range []string{"modal-body", "overscroll-behavior:contain",
+		"-webkit-overflow-scrolling:touch", "touch-action:pan-y",
+		".dd-opt>span:last-child", "text-overflow:ellipsis",
+		`classList.contains("dd-panel")`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("dashboard missing touch-scroll fix %q", want)
+		}
+	}
 	// Camouflage actions are banned: Send must be a real primary button,
 	// not underlined text blending into the background.
 	if !strings.Contains(body, `class="btn primary pg-send" id="pg-send"`) {
