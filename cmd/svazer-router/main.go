@@ -21,6 +21,13 @@ import (
 var version = "dev"
 
 func main() {
+	// Subcommand: `svazer-router mcp [-config path] [-admin]` runs the MCP
+	// stdio server for agents (Claude Code, Antigravity, Hermes, …).
+	// Stdout is pure protocol; all logs go to stderr.
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		runMCP(os.Args[2:])
+		return
+	}
 	configPath := flag.String("config", "config.yaml", "path to the YAML config file")
 	checkOnly := flag.Bool("check", false, "validate the config and exit")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -108,5 +115,36 @@ func main() {
 			logger.Error("server failed", "error", err.Error())
 			os.Exit(1)
 		}
+	}
+}
+
+// runMCP loads the config and serves MCP over stdio until stdin closes.
+func runMCP(args []string) {
+	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
+	configPath := fs.String("config", "config.yaml", "path to the YAML config file")
+	admin := fs.Bool("admin", false, "expose write tools (add_provider, add_combo, reload)")
+	_ = fs.Parse(args)
+
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	slog.SetDefault(logger)
+	if err := config.LoadDotEnv(*configPath); err != nil {
+		logger.Error("could not load .env file", "error", err.Error())
+		os.Exit(1)
+	}
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		logger.Error("invalid config", "error", err.Error())
+		os.Exit(1)
+	}
+	router.LogGeneratedKeys(logger, cfg)
+	r := router.New(cfg, *configPath, version, logger)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go r.WatchConfig(ctx)
+	r.StartProbes(ctx)
+	logger.Info("svazer-router MCP stdio server ready", "version", version, "admin_tools", *admin)
+	if err := r.ServeMCPStdio(ctx, os.Stdin, os.Stdout, *admin); err != nil {
+		logger.Error("MCP stdio server failed", "error", err.Error())
+		os.Exit(1)
 	}
 }
