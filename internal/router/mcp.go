@@ -27,7 +27,10 @@ import (
 // own config, so read/chat tools work without a key; write tools
 // (add_provider, add_combo, reload) need the explicit -admin flag.
 // HTTP /mcp always needs a Bearer key: a router key gets the read/chat
-// tools, the admin key additionally gets the write tools. Provider keys
+// tools, the admin key additionally gets the write tools. The one
+// exception inside a read tool: test_provider in base_url mode fetches a
+// caller-chosen URL server-side, so that mode is admin-only; testing a
+// configured provider by name is open to every caller. Provider keys
 // never appear in any tool result.
 
 var mcpProtocolVersions = map[string]bool{
@@ -99,7 +102,7 @@ var mcpTools = []mcpTool{
 	},
 	{
 		Name:        "test_provider",
-		Description: "Check a provider is reachable and list its upstream model ids. Pass name for a configured provider (its stored key is used server-side and never returned), or base_url + api_key + type to probe a new one.",
+		Description: "Check a provider is reachable and list its upstream model ids. Pass name for a configured provider (its stored key is used server-side and never returned). Probing a new base_url + api_key + type is admin-only, since the router fetches that URL server-side.",
 		InputSchema: schema(map[string]any{
 			"name":     prop("string", "Configured provider name"),
 			"base_url": prop("string", "Provider base URL, e.g. https://api.example.com/v1"),
@@ -347,6 +350,11 @@ func (r *Router) callMCPTool(ctx context.Context, name string, args json.RawMess
 		}
 		if err := json.Unmarshal(args, &in); err != nil {
 			return "invalid arguments", true
+		}
+		if in.Name == "" && !caller.admin {
+			// base_url mode fetches a caller-chosen URL from the router
+			// (SSRF-shaped); name mode only touches configured providers.
+			return "test_provider with base_url requires admin access (stdio: start with -admin; HTTP: use the admin key); router keys may test a configured provider by name", true
 		}
 		if in.Name != "" {
 			p := cfg.ProviderByName(in.Name)

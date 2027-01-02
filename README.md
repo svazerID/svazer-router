@@ -375,9 +375,12 @@ server, so coding agents can use your combos and inspect the router as
 tools — no provider keys ever leave the router.
 
 Tools: `chat` (through the real fallback path, returns answer +
-provider/model/attempts), `list_models`, `status` (provider health and
-cooldowns), `usage`, and `test_provider`. Write tools `add_provider`,
-`add_combo`, and `reload` are admin-only and off by default.
+provider/model/attempts; text only, no tools/vision — use
+`/v1/chat/completions` for those), `list_models`, `status` (provider
+health and cooldowns), `usage`, and `test_provider` (by name for every
+caller; probing a new `base_url` is admin-only, since the router
+fetches that URL server-side). Write tools `add_provider`, `add_combo`,
+and `reload` are admin-only and off by default.
 
 ### stdio (Claude Code, Antigravity, Hermes, OpenCode, Cursor)
 
@@ -401,8 +404,13 @@ Hermes and OpenCode use the same command/args pair in their MCP config
 `svazer-router mcp -config [path to your config.yaml]`.
 
 Add `-admin` to the args only if you want that agent to add
-providers/combos or reload the config. Chat is authorized and billed as
-the first router key in the config, so per-key budgets still apply.
+providers/combos, reload the config, or probe new providers by
+`base_url`. Chat is authorized and billed as the first router key in
+the config, so per-key budgets still apply. The stdio process also
+watches the config and runs the scheduled health probes while the
+client keeps it alive; if the config is missing keys, the first launch
+generates them and prints them once to stderr, which lands in the MCP
+client's log — save and scrub them, or set both keys beforehand.
 
 ### HTTP (remote agents)
 

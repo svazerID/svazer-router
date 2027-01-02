@@ -146,6 +146,54 @@ func TestMCPToolsCall(t *testing.T) {
 	}
 }
 
+// Probing an arbitrary base_url makes the router fetch a caller-chosen
+// URL server-side, so only admin callers may do it. Router-key callers
+// may still test a configured provider by name.
+func TestMCPTestProviderBaseURLAdminOnly(t *testing.T) {
+	var modelHits atomic.Int32
+	upstream := mockProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			modelHits.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":[{"id":"m"}]}`))
+			return
+		}
+		http.NotFound(w, r)
+	})
+	cfg := makeConfig(t,
+		[]config.Provider{provider("alpha", upstream.URL, []string{"alpha-secret-key"})},
+		map[string]config.Combo{"combo:utama": {Strategy: "priority", Chain: chain("m-alpha")}},
+	)
+	r := newTestRouter(cfg)
+	call := func(admin bool, args string) map[string]any {
+		return rpc(t, r, admin, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"test_provider","arguments":`+args+`}}`)
+	}
+
+	// Router key + base_url: rejected clearly, upstream never fetched.
+	resp := call(false, `{"base_url":"`+upstream.URL+`/v1","api_key":"whatever"}`)
+	if resp["result"].(map[string]any)["isError"] != true {
+		t.Fatalf("router-key base_url probe not rejected: %v", resp)
+	}
+	if text := toolText(t, resp); !strings.Contains(text, "admin") {
+		t.Errorf("rejection should name admin requirement: %s", text)
+	}
+	if got := modelHits.Load(); got != 0 {
+		t.Fatalf("rejected probe still fetched upstream %d time(s)", got)
+	}
+
+	// Router key + name: still allowed for everyone.
+	text := toolText(t, call(false, `{"name":"alpha"}`))
+	if !strings.Contains(text, `"m"`) {
+		t.Errorf("router-key name probe = %s", text)
+	}
+
+	// Admin + base_url: allowed.
+	text = toolText(t, call(true, `{"base_url":"`+upstream.URL+`/v1","api_key":"whatever"}`))
+	if !strings.Contains(text, `"m"`) {
+		t.Errorf("admin base_url probe = %s", text)
+	}
+}
+
 func itoa(i int) string {
 	return string(rune('0' + i))
 }
