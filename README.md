@@ -12,6 +12,9 @@ This is my first Go project. It is built with the standard library plus a
 single YAML dependency, and it is meant to stay small enough to read in an
 afternoon.
 
+Full documentation: [docs/](docs/index.md) in this repo, or `GET /docs`
+on a running router.
+
 ## Why
 
 Free and cheap LLM providers rate-limit (HTTP 429), go down, or return errors
@@ -238,6 +241,7 @@ mid-stream is cut after `stream_idle_timeout_seconds` without a chunk
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `GET /` | none | Public landing page (see below). |
+| `GET /docs` | none | Documentation (see [docs/](docs/index.md)). |
 | `GET /dashboard` | admin key (in page) | Status dashboard (see below). |
 | `GET /landing` | none | Redirects 301 to `/`. |
 | `GET /health` | none | Liveness, version, config load time. |

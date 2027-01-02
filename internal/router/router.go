@@ -104,6 +104,7 @@ func (r *Router) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", r.handleLanding)
 	mux.HandleFunc("GET /dashboard", r.handleDashboard)
+	mux.HandleFunc("GET /docs", r.handleDocs)
 	mux.HandleFunc("GET /landing", r.handleLandingRedirect)
 	mux.HandleFunc("GET /favicon.svg", r.handleFavicon)
 	mux.HandleFunc("GET /apple-touch-icon.png", r.handleAppleTouchIcon)
