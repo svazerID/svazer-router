@@ -113,6 +113,11 @@ func (r *Router) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/models", r.handleModels)
 	mux.HandleFunc("POST /v1/chat/completions", r.handleChat)
 	mux.HandleFunc("POST /v1/embeddings", r.handleEmbeddings)
+	mux.HandleFunc("POST /mcp", r.handleMCPHTTP)
+	mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Allow", "POST")
+		writeError(w, http.StatusMethodNotAllowed, "MCP endpoint accepts POST only", "invalid_request_error", "method_not_allowed")
+	})
 	mux.HandleFunc("GET /admin/status", r.handleAdminStatus)
 	mux.HandleFunc("POST /admin/reload", r.handleAdminReload)
 	mux.HandleFunc("GET /admin/providers", r.handleAdminProviders)

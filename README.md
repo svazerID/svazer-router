@@ -64,6 +64,9 @@ sees one clean answer.
   sign-up errors cool down for 15 minutes, and per-route failure alerts to
   a generic webhook, Discord, or Telegram — once per outage, plus recovery.
 - **Landing page** at `/`, black-and-white, same binary, no CDN.
+- **MCP server** in the same binary: agents (Claude Code, Antigravity,
+  Hermes, OpenCode, Cursor) call the combos and inspect the router as
+  tools, over stdio or HTTP. See [MCP server](#mcp-server).
 
 ## Quickstart
 
@@ -241,6 +244,7 @@ mid-stream is cut after `stream_idle_timeout_seconds` without a chunk
 | `GET /v1/models` | client key | Combos plus public model names (alias or bare id, never `provider/model`). |
 | `POST /v1/chat/completions` | client key | Chat completions with fallback. |
 | `POST /v1/embeddings` | client key | Embeddings through the same combos. |
+| `POST /mcp` | client or admin key | MCP streamable-HTTP endpoint (see below). Admin key unlocks write tools. |
 | `GET /admin/status` | admin key | Per-route cooldowns, counters, latency, tokens, per-key quota limits, and the last 100 finished requests (`recent_requests`). Key values are never shown; request logs store no prompt or response content. |
 | `POST /admin/reload` | admin key | Reload config now. |
 | `GET/POST /admin/providers`, `PUT/DELETE /admin/providers/{name}` | admin key | Provider CRUD. Keys are returned only as a count + masked tail. |
@@ -359,6 +363,58 @@ again. Anti-spam is per route: `cooldown_minutes` (default 60) spaces
 outages of the same route, other routes alert independently. Formats: `generic` JSON, `discord` (`{"content": ...}`), and
 `telegram` (`{"chat_id": ..., "text": ...}` to your bot's sendMessage URL).
 Payloads carry provider/model/reason only, never keys or prompts.
+
+## MCP server
+
+The same binary is a [Model Context Protocol](https://modelcontextprotocol.io)
+server, so coding agents can use your combos and inspect the router as
+tools — no provider keys ever leave the router.
+
+Tools: `chat` (through the real fallback path, returns answer +
+provider/model/attempts), `list_models`, `status` (provider health and
+cooldowns), `usage`, and `test_provider`. Write tools `add_provider`,
+`add_combo`, and `reload` are admin-only and off by default.
+
+### stdio (Claude Code, Antigravity, Hermes, OpenCode, Cursor)
+
+The client launches the binary; stdout is pure protocol, logs go to
+stderr. Claude Code (`.mcp.json` or `claude mcp add`), Antigravity, and
+Cursor use this shape:
+
+```json
+{
+  "mcpServers": {
+    "svazer-router": {
+      "command": "svazer-router",
+      "args": ["mcp", "-config", "[path to your config.yaml]"]
+    }
+  }
+}
+```
+
+Hermes and OpenCode use the same command/args pair in their MCP config
+(`mcp_servers` / `mcp` section respectively) — point them at
+`svazer-router mcp -config [path to your config.yaml]`.
+
+Add `-admin` to the args only if you want that agent to add
+providers/combos or reload the config. Chat is authorized and billed as
+the first router key in the config, so per-key budgets still apply.
+
+### HTTP (remote agents)
+
+The running server also answers MCP at `POST /mcp` (streamable HTTP, one
+JSON-RPC message per POST). A Bearer router key is required; the admin
+key additionally unlocks the write tools:
+
+```sh
+curl https://[your-router-host]/mcp \
+  -H "Authorization: Bearer [your router or admin key]" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Implemented on the standard library only (initialize, ping, tools/list,
+tools/call) — the project keeps its single YAML dependency.
 
 ## Security notes
 
